@@ -2,6 +2,8 @@ from datetime import datetime
 import json
 from unittest.mock import Mock
 
+from pytest import approx
+
 from plugins.product_sales import product_sales, read_product_sales
 
 
@@ -34,6 +36,7 @@ def test_rolling_periods_sum_units_and_sort_by_latest_month(tmp_path):
             "quarter": 6,
             "year": 6,
             "three_years": 6,
+            "sales_per_month": 6,
             "last_sale": "2026-04-30",
         },
         {
@@ -42,6 +45,7 @@ def test_rolling_periods_sum_units_and_sort_by_latest_month(tmp_path):
             "quarter": 12,
             "year": 32,
             "three_years": 44,
+            "sales_per_month": 44,
             "last_sale": "2026-05-12",
         },
         {
@@ -50,6 +54,7 @@ def test_rolling_periods_sum_units_and_sort_by_latest_month(tmp_path):
             "quarter": 4,
             "year": 4,
             "three_years": 4,
+            "sales_per_month": 4,
             "last_sale": "2026-04-30",
         },
         {
@@ -58,6 +63,7 @@ def test_rolling_periods_sum_units_and_sort_by_latest_month(tmp_path):
             "quarter": 0,
             "year": 0,
             "three_years": 40,
+            "sales_per_month": 40,
             "last_sale": "2023-05-31",
         },
     ]
@@ -92,9 +98,32 @@ def test_excludes_reversed_sales_and_non_product_lines(tmp_path):
             "quarter": 2,
             "year": 2,
             "three_years": 2,
+            "sales_per_month": 2,
             "last_sale": "2026-05-30",
         },
     ]
+
+
+def test_monthly_rate_counts_short_gaps_and_skips_30_day_gaps(tmp_path):
+    log = tmp_path / "revbank.log"
+    log.write_text(
+        checkout("2026-01-30_12:00:00", 2, "Juice", 20)
+        + checkout("2026-01-01_12:00:00", 1, "Juice", 4)
+        + checkout("2026-02-15_12:00:00", 3, "Juice", 100)
+        + checkout("2026-03-01_12:00:00", 4, "Juice", 5)
+        + checkout("2026-03-01_12:01:00", 5, "Juice", 4)
+        + checkout("2026-03-11_12:00:00", 6, "Juice", 8)
+        + checkout("2026-04-11_12:00:00", 7, "Juice", 7)
+        + checkout("2026-04-12_12:00:00", 8, "Undo 3", direction="GAIN")
+        + checkout("2026-02-15_12:10:00", 9, "Lemonade", 2),
+        encoding="utf-8",
+    )
+    report = read_product_sales(log, datetime(2026, 5, 31))
+    by_product = {row["product"]: row for row in report}
+    # Jan 1–30, Mar 1–11 and Apr 11 contribute 42 days in total.
+    assert by_product["Juice"]["three_years"] == 48
+    assert by_product["Juice"]["sales_per_month"] == approx(48 * 30 / 42)
+    assert by_product["Lemonade"]["sales_per_month"] == 2
 
 
 def test_command_publishes_only_product_totals_and_handles_missing_history(
@@ -127,6 +156,7 @@ def test_command_publishes_only_product_totals_and_handles_missing_history(
             "quarter": 2,
             "year": 2,
             "three_years": 2,
+            "sales_per_month": 2,
             "last_sale": stamp[:10],
         }
     ]

@@ -12,6 +12,7 @@ from purchase_history import CHECKOUT
 UNDO = re.compile(r"Undo (\d+)")
 NON_PRODUCTS = {"Deposit", "Declaratie", "Withdrawal or unlisted product"}
 NON_PRODUCT_PREFIXES = ("Give to ", "Taken by ", "Pfand ")
+RATE_MONTH_DAYS = 30
 
 
 def months_ago(now, months):
@@ -62,18 +63,13 @@ def read_product_sales(path, now):
                 sales[transaction].append((description, quantity, date))
 
     totals = defaultdict(
-        lambda: {
-            "month": 0,
-            "quarter": 0,
-            "year": 0,
-            "three_years": 0,
-            "last_sale": three_years,
-        }
+        lambda: {"month": 0, "quarter": 0, "year": 0, "three_years": 0}
     )
+    sale_days = defaultdict(set)
     for rows in sales.values():
         for description, quantity, date in rows:
             counts = totals[description]
-            counts["last_sale"] = max(counts["last_sale"], date)
+            sale_days[description].add(date.date())
             counts["three_years"] += quantity
             if date >= year:
                 counts["year"] += quantity
@@ -82,15 +78,26 @@ def read_product_sales(path, now):
             if date >= month:
                 counts["month"] += quantity
 
-    return sorted(
-        (
+    report = []
+    for description, counts in totals.items():
+        days = sorted(sale_days[description])
+        active_days = 1
+        for previous, current in zip(days, days[1:]):
+            gap = (current - previous).days
+            # A long gap starts a new run; count its first sale day only.
+            active_days += gap if gap < RATE_MONTH_DAYS else 1
+        rate_days = max(active_days, RATE_MONTH_DAYS)
+        report.append(
             {
                 "product": description,
                 **counts,
-                "last_sale": counts["last_sale"].date().isoformat(),
+                "sales_per_month": counts["three_years"] * RATE_MONTH_DAYS / rate_days,
+                "last_sale": days[-1].isoformat(),
             }
-            for description, counts in totals.items()
-        ),
+        )
+
+    return sorted(
+        report,
         key=lambda row: (
             -row["month"],
             -row["quarter"],

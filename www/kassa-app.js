@@ -494,8 +494,10 @@ document.addEventListener("DOMContentLoaded", function() {
       var summary=createElement('p',{class:'profile-hint',text:'Units sold · As of '});
       summary.appendChild(createElement('time',{datetime:report.as_of,text:report.as_of.slice(0,16).replace('T',' ')}));
       screen.appendChild(summary);
+      screen.appendChild(createElement('p',{class:'profile-hint',text:'Monthly estimates use the past 3 years, skip gaps of at least 30 days between sales, and use a 30-day minimum.'}));
       var table=createElement('table',{class:'product-sales-table','aria-labelledby':'ProductSalesTitle'});
-      var columns=[['month','Past month'],['quarter','Past quarter'],['year','Past year'],['three_years','Past 3 years'],['last_sale','Last sale']];
+      var columns=[['month','Past month'],['quarter','Past quarter'],['year','Past year'],['three_years','Past 3 years'],['sales_per_month','Sales per month'],['last_sale','Last sale']];
+      var rateFormat=new Intl.NumberFormat(undefined,{maximumFractionDigits:1});
       var header=createElement('tr');
       header.appendChild(createElement('th',{scope:'col',text:'Product'}));
       var body=createElement('tbody');
@@ -507,6 +509,8 @@ document.addEventListener("DOMContentLoaded", function() {
           var cell=createElement('td');
           if(column[0] === 'last_sale' && value) {
             cell.appendChild(createElement('time',{datetime:value,text:value}));
+          } else if(column[0] === 'sales_per_month' && typeof value === 'number') {
+            cell.textContent=rateFormat.format(value);
           } else {
             cell.textContent=value ?? '—';
           }
