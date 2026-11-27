@@ -1,13 +1,21 @@
-.product-graph-dialog { width: min(1500px, calc(100vw - 32px)); }
+.product-graph-screen { width: 100%; color: var(--chart-ink); }
+.product-graph-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; margin-bottom: 16px; }
+.product-graph-header h1 { font-size: 28px; }
+.product-graph-dates { margin-top: 4px; color: var(--chart-muted); font-size: 14px; }
+.product-graph-dates:empty { display: none; }
+.product-graph-periods { display: flex; flex-wrap: wrap; gap: 6px; }
+.product-graph-periods button { min-width: 78px; }
 .product-graph-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; margin-bottom: 12px; }
 .product-graph-legend, .product-graph-zoom { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; font-size: 14px; }
 .product-graph-legend span { white-space: nowrap; }
-.product-graph-user::before, .product-graph-item::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 6px; border-radius: 50%; background: var(--chart-units); }
+.product-graph-member::before, .product-graph-guest::before, .product-graph-item::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 6px; background: var(--chart-units); }
+.product-graph-member::before { border-radius: 50%; }
+.product-graph-guest::before { background: var(--chart-accounts); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
 .product-graph-item::before { border-radius: 3px; background: var(--chart-revenue); }
 .product-graph-zoom label { font-weight: 700; }
 .product-graph-zoom input { width: clamp(115px, 16vw, 240px); min-height: 44px; margin: 0; accent-color: var(--chart-units); touch-action: manipulation; }
 .product-graph-zoom output { min-width: 4ch; font-variant-numeric: tabular-nums; }
-.product-graph-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 290px); gap: 12px; height: clamp(360px, 62dvh, 675px); }
+.product-graph-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 290px); gap: 12px; height: clamp(340px, calc(100dvh - 550px), 675px); }
 .product-graph-plot { min-width: 0; overflow: hidden; border: 1px solid var(--chart-line); border-radius: 12px; touch-action: none; }
 .product-graph-sidebar { display: flex; min-width: 0; min-height: 0; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--chart-line); border-radius: 12px; background: var(--chart-panel); }
 .product-graph-sidebar input { width: 100%; min-height: 46px; padding: 8px 10px; border: 1px solid var(--chart-line); border-radius: 8px; background: var(--chart-background); color: var(--chart-ink); font: inherit; }
@@ -18,7 +26,8 @@
 .product-graph-result small { color: var(--chart-muted); white-space: nowrap; }
 
 @media (max-width: 720px) {
-  .product-graph-dialog { width: calc(100vw - 16px); }
+  .product-graph-periods { flex: 1 1 100%; }
+  .product-graph-periods button { flex: 1 0 auto; }
   .product-graph-layout { grid-template-columns: minmax(0, 1fr); height: auto; }
   .product-graph-plot { height: clamp(300px, 55dvh, 540px); }
   .product-graph-list { max-height: 250px; }

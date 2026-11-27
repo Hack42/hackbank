@@ -2,7 +2,7 @@
 
 from calendar import monthrange
 from collections import defaultdict
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
 import json
 from pathlib import Path
@@ -16,6 +16,8 @@ NON_PRODUCT_PREFIXES = ("Give to ", "Taken by ", "Pfand ")
 RATE_MONTH_DAYS = 30
 REPORT_MONTHS = 36
 CHART_TOPIC = "product_sales_chart"
+GRAPH_TOPIC = "product_graph"
+GRAPH_PERIODS = {"30d": (30, 0), "90d": (90, 0), "1y": (0, 12), "3y": (0, 36)}
 LOG_PATH = "data/revbank.log"
 
 
@@ -154,8 +156,12 @@ def read_product_chart(path, now, product):
     ]
 
 
-def read_product_graph(path, now):
-    earliest = months_ago(now, 3)
+def graph_period_start(now, period):
+    days, months = GRAPH_PERIODS[period]
+    return now - timedelta(days=days) if days else months_ago(now, months)
+
+
+def read_product_graph(path, now, earliest):
     connections = defaultdict(int)
     for rows in read_sales(path, now, earliest):
         for product, quantity, _, _, account in rows:
@@ -164,6 +170,21 @@ def read_product_graph(path, now):
         {"account": account, "product": product, "units": units}
         for (account, product), units in sorted(connections.items())
     ]
+
+
+def parse_view_request(payload):
+    try:
+        query = json.loads(payload)
+    except (UnicodeDecodeError, ValueError):
+        return None
+    if not isinstance(query, dict):
+        return None
+    request = query.get("request")
+    if not isinstance(request, str) or not re.fullmatch(
+        r"[A-Za-z0-9_-]{1,80}", request
+    ):
+        return None
+    return query
 
 
 class product_sales:
@@ -177,18 +198,10 @@ class product_sales:
         pass
 
     def chart(self, payload):
-        try:
-            query = json.loads(payload)
-        except (UnicodeDecodeError, ValueError):
+        query = parse_view_request(payload)
+        if query is None:
             return
-        if not isinstance(query, dict):
-            return
-        request = query.get("request")
         product = query.get("product")
-        if not isinstance(request, str) or not re.fullmatch(
-            r"[A-Za-z0-9_-]{1,80}", request
-        ):
-            return
         if not isinstance(product, str) or not product or len(product) > 1024:
             return
         now = datetime.now()
@@ -199,27 +212,43 @@ class product_sales:
         self.master.send_message(
             False,
             CHART_TOPIC,
-            json.dumps({"request": request, "as_of": now.isoformat(), "rows": rows}),
+            json.dumps(
+                {"request": query["request"], "as_of": now.isoformat(), "rows": rows}
+            ),
+        )
+
+    def graph(self, payload):
+        query = parse_view_request(payload)
+        if query is None:
+            return
+        period = query.get("period")
+        if not isinstance(period, str) or period not in GRAPH_PERIODS:
+            return
+        now = datetime.now()
+        earliest = graph_period_start(now, period)
+        try:
+            links = read_product_graph(LOG_PATH, now, earliest)
+        except OSError:
+            links = None
+        # The graph includes individual purchase connections. Publish it on demand.
+        self.master.send_message(
+            False,
+            GRAPH_TOPIC,
+            json.dumps(
+                {
+                    "request": query["request"],
+                    "period": period,
+                    "from": earliest.date().isoformat(),
+                    "through": now.date().isoformat(),
+                    "links": links,
+                }
+            ),
         )
 
     def input(self, text):
         if text == "productgraph":
-            now = datetime.now()
-            try:
-                links = read_product_graph(LOG_PATH, now)
-            except OSError:
-                links = None
-            # Purchase relationships belong to this view and are not retained by MQTT.
             self.master.send_message(
-                False,
-                "buttons",
-                json.dumps(
-                    {
-                        "special": "product_graph",
-                        "as_of": now.isoformat(),
-                        "links": links,
-                    }
-                ),
+                False, "buttons", json.dumps({"special": "product_graph"})
             )
             return True
         if text != "productsales":

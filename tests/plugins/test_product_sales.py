@@ -2,9 +2,10 @@ from datetime import datetime
 import json
 from unittest.mock import Mock
 
-from pytest import approx
+from pytest import approx, mark
 
 from plugins.product_sales import (
+    graph_period_start,
     product_sales,
     read_product_chart,
     read_product_graph,
@@ -234,8 +235,8 @@ def test_chart_request_returns_only_monthly_totals(tmp_path, monkeypatch):
 def test_graph_combines_recent_non_voided_purchases_by_buyer_and_product(tmp_path):
     log = tmp_path / "revbank.log"
     log.write_text(
-        checkout("2026-08-27_11:59:59", 1, "Cola", 10, account="alice")
-        + checkout("2026-08-27_12:00:00", 2, "Cola", 2, account="alice")
+        checkout("2026-08-29_11:59:59", 1, "Cola", 10, account="alice")
+        + checkout("2026-08-29_12:00:00", 2, "Cola", 2, account="alice")
         + checkout("2026-09-10_12:00:00", 3, "Cola", 3, account="alice")
         + checkout("2026-10-10_12:00:00", 4, "Cola", 1, account="bob")
         + checkout("2026-10-11_12:00:00", 5, "Tea", 4, account="alice")
@@ -245,14 +246,33 @@ def test_graph_combines_recent_non_voided_purchases_by_buyer_and_product(tmp_pat
         + checkout("2026-11-27_12:00:01", 9, "Cola", 1, account="bob"),
         encoding="utf-8",
     )
-    assert read_product_graph(log, datetime(2026, 11, 27, 12)) == [
+    now = datetime(2026, 11, 27, 12)
+    assert read_product_graph(log, now, graph_period_start(now, "90d")) == [
         {"account": "alice", "product": "Cola", "units": 5},
         {"account": "alice", "product": "Tea", "units": 4},
         {"account": "bob", "product": "Cola", "units": 1},
     ]
 
 
-def test_graph_command_publishes_nonretained_connections(tmp_path, monkeypatch):
+@mark.parametrize(
+    ("period", "start"),
+    [
+        ("30d", "2024-01-30"),
+        ("90d", "2023-12-01"),
+        ("1y", "2023-02-28"),
+        ("3y", "2021-02-28"),
+    ],
+)
+def test_graph_period_start(period, start):
+    assert (
+        graph_period_start(datetime(2024, 2, 29, 12), period).isoformat()
+        == start + "T12:00:00"
+    )
+
+
+def test_graph_command_opens_view_and_requests_publish_nonretained_connections(
+    tmp_path, monkeypatch
+):
     monkeypatch.chdir(tmp_path)
     master = Mock()
     plugin = product_sales("test", master)
@@ -265,6 +285,19 @@ def test_graph_command_publishes_nonretained_connections(tmp_path, monkeypatch):
     assert plugin.input("productgraph") is True
     retain, topic, payload = master.send_message.call_args.args
     assert not retain and topic == "buttons"
+    assert json.loads(payload) == {"special": "product_graph"}
+    master.send_message.reset_mock()
+
+    plugin.graph(b'{"request":"invalid/identifier","period":"90d"}')
+    plugin.graph(b'{"request":"graph-2","period":"all"}')
+    plugin.graph(b'{"request":"graph-3","period":[]}')
+    master.send_message.assert_not_called()
+
+    plugin.graph(b'{"request":"graph-4","period":"30d"}')
+    retain, topic, payload = master.send_message.call_args.args
+    assert not retain and topic == "product_graph"
     result = json.loads(payload)
-    assert result["special"] == "product_graph"
+    assert result["request"] == "graph-4"
+    assert result["period"] == "30d"
+    assert result["through"] == stamp[:10]
     assert result["links"] == [{"account": "alice", "product": "Cola", "units": 2}]

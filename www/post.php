@@ -21,7 +21,7 @@ function request_string($key, $max_length) {
 require_once(__DIR__."/config.php");
 
 $topic = request_string("topic", 128);
-if (!preg_match('/^session\/[A-Za-z0-9_-]{1,64}\/(input|sound_settings|button_studio|product_sales_chart)$/', $topic)) {
+if (!preg_match('/^session\/[A-Za-z0-9_-]{1,64}\/(input|sound_settings|button_studio|product_sales_chart|product_graph)$/', $topic)) {
   fail_request("Invalid topic");
 }
 $max_length = match (substr($topic, strrpos($topic, '/') + 1)) {

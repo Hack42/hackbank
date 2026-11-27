@@ -28,6 +28,7 @@ document.addEventListener("DOMContentLoaded", function() {
     onSaved:updateButtonTheme,
   }) : null;
   var salesChart=window.HackBankSalesChart ? window.HackBankSalesChart.create({session:session,element:createElement}) : null;
+  var productGraph=null;
   var currentView='accounts';
   var commandCategory='All commands';
   var soundButtons=[];
@@ -48,7 +49,6 @@ document.addEventListener("DOMContentLoaded", function() {
   var allElements=dom.allElements;
   var appendSearchValue=dom.appendSearchValue;
   var buttonElement=dom.buttonElement;
-  var clearElement=dom.clearElement;
   var fillVisibleText=dom.fillVisibleText;
   var hideElement=dom.hideElement;
   var hideElements=dom.hideElements;
@@ -58,6 +58,14 @@ document.addEventListener("DOMContentLoaded", function() {
   var setSearchValue=dom.setSearchValue;
   var showElement=dom.showElement;
   var topButton=dom.topButton;
+
+  function clearElement(selector) {
+    if(selector === '#MainButtons' && productGraph) {
+      productGraph.dispose();
+      productGraph=null;
+    }
+    dom.clearElement(selector);
+  }
 
   function postmsg(topic,msg) {
     if(topic === 'input') removeElement('#DepositPayment');
@@ -476,8 +484,8 @@ document.addEventListener("DOMContentLoaded", function() {
     scrollToBottom('#mylines');
     showquestion();
   }
-  function makeProductSales(report) {
-    currentView='product-sales';
+  function openSalesPage(view) {
+    currentView=view;
     tabenable=0;
     pagedButtons=null;
     filterRestore=null;
@@ -488,6 +496,20 @@ document.addEventListener("DOMContentLoaded", function() {
     var back=createElement('button',{type:'button',class:'profile-action',text:'Back to Sales'});
     back.addEventListener('click',function() { makeCommandScreen('Sales'); });
     appendTo('#TopButtons',back);
+  }
+
+  function makeProductGraph() {
+    openSalesPage('product-graph');
+    appendTo('#TopButtons',actionButton('Product sales','productsales'));
+    productGraph=window.HackBankProductGraph.mount(first('#MainButtons'),{
+      element:createElement,session:session,getMembers:function() { return members; },
+    });
+    first('#MainButtons').scrollTop=0;
+    focus();
+  }
+
+  function makeProductSales(report) {
+    openSalesPage('product-sales');
     if(commands.productgraph) appendTo('#TopButtons',actionButton('Product graph','productgraph'));
 
     var screen=createElement('section',{class:'product-sales'});
@@ -887,7 +909,7 @@ document.addEventListener("DOMContentLoaded", function() {
     } else if (buttons['special'] === 'product_sales') {
       makeProductSales(buttons);
     } else if (buttons['special'] === 'product_graph' && window.HackBankProductGraph) {
-      window.HackBankProductGraph.open(buttons,createElement);
+      makeProductGraph();
     } else if (buttons['special'] === 'products') {
       activateTopButton('products');
       showElement('#Secondscreen');
@@ -951,6 +973,9 @@ document.addEventListener("DOMContentLoaded", function() {
             break;
          case 'product_sales_chart':
             if(salesChart) salesChart.receive(JSON.parse(msg));
+            break;
+         case 'product_graph':
+            if(productGraph) productGraph.receive(JSON.parse(msg));
             break;
          case 'buttons':
             dobuttons(msg);

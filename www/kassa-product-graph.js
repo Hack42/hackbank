@@ -1,10 +1,16 @@
-(function(window, document) {
+(function(window) {
   var seriesId='purchase-network';
   var minZoom=0.35;
   var maxZoom=4;
   var number=new Intl.NumberFormat();
+  var periods=[['30d','30 days'],['90d','90 days'],['1y','1 year'],['3y','3 years']];
+  var nodeTypes={
+    Member:{category:0,symbol:'circle',style:'product-graph-member',plural:'members'},
+    Guest:{category:1,symbol:'diamond',style:'product-graph-guest',plural:'guests'},
+    Product:{category:2,symbol:'roundRect',style:'product-graph-item',plural:'products'},
+  };
 
-  function makeNetwork(purchases) {
+  function makeNetwork(purchases, members) {
     var nodes=new Map();
     function node(kind, name) {
       var id=kind+':'+name;
@@ -12,33 +18,33 @@
       return nodes.get(id);
     }
     var edges=purchases.map(function(purchase) {
-      var buyer=node('User',purchase.account);
+      var buyer=node(members.has(purchase.account) ? 'Member' : 'Guest',purchase.account);
       var item=node('Product',purchase.product);
       buyer.connections.push({node:item,units:purchase.units});
       item.connections.push({node:buyer,units:purchase.units});
       return {source:buyer.id,target:item.id,value:purchase.units,
         lineStyle:{width:Math.min(6,0.7+Math.sqrt(purchase.units)*0.5)}};
     });
-    var people=0;
+    var counts={Member:0,Guest:0,Product:0};
     nodes.forEach(function(entry) {
-      if(entry.kind === 'User') people++;
+      counts[entry.kind]++;
       entry.connections.sort(function(a,b) { return b.units-a.units || a.node.name.localeCompare(b.node.name); });
     });
-    return {nodes:nodes,edges:edges,people:people,products:nodes.size-people};
+    return {nodes:nodes,edges:edges,counts:counts};
   }
 
   function options(network, colors) {
     var motion=!window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     var graphNodes=Array.from(network.nodes.values(),function(node) {
-      var isProduct=node.kind === 'Product';
+      var type=nodeTypes[node.kind];
       return {id:node.id,name:node.name,kind:node.kind,value:node.connections.length,
-        category:isProduct ? 1 : 0,symbol:isProduct ? 'roundRect' : 'circle',
+        category:type.category,symbol:type.symbol,
         symbolSize:Math.min(40,13+Math.sqrt(node.connections.length)*4)};
     });
     return {
       animation:false,backgroundColor:colors.background,
-      color:[colors.users,colors.products],
-      aria:{enabled:true,label:{enabled:true,description:'Network of users and products from the past three months. Search or select a node to list its purchase connections.'}},
+      color:[colors.members,colors.guests,colors.products],
+      aria:{enabled:true,label:{enabled:true,description:'Purchase network with blue circles for members, green diamonds for guests, and orange rectangles for products. Search or select a node to list its connections.'}},
       tooltip:{trigger:'item',triggerOn:'mousemove',renderMode:'richText',confine:true,
         backgroundColor:colors.background,borderColor:colors.line,textStyle:{color:colors.ink,fontSize:13},
         formatter:function(event) {
@@ -52,7 +58,7 @@
         scaleLimit:{min:minZoom,max:maxZoom},selectedMode:'single',
         left:'9%',right:'9%',top:'9%',bottom:'9%',
         force:{initLayout:'circular',repulsion:[95,220],edgeLength:[38,125],gravity:0.14,friction:0.6,layoutAnimation:motion},
-        categories:[{name:'User'},{name:'Product'}],data:graphNodes,links:network.edges,
+        categories:Object.keys(nodeTypes).map(function(kind) { return {name:kind}; }),data:graphNodes,links:network.edges,
         label:{show:true,position:'right',color:colors.ink,fontSize:12,textBorderWidth:3,textBorderColor:colors.background},
         labelLayout:{hideOverlap:true},
         itemStyle:{borderColor:colors.background,borderWidth:2},
@@ -63,16 +69,19 @@
     };
   }
 
-  function render(dialog, content, report, engine, element) {
-    var network=makeNetwork(report.links);
-    var styles=window.getComputedStyle(dialog);
+  function render(screen, content, links, members, engine, element) {
+    var network=makeNetwork(links,members);
+    var styles=window.getComputedStyle(screen);
     var colors={background:styles.getPropertyValue('--chart-background').trim(),ink:styles.getPropertyValue('--chart-ink').trim(),
       line:styles.getPropertyValue('--chart-line').trim(),edge:styles.getPropertyValue('--chart-muted').trim(),
-      users:styles.getPropertyValue('--chart-units').trim(),products:styles.getPropertyValue('--chart-revenue').trim()};
+      members:styles.getPropertyValue('--chart-units').trim(),guests:styles.getPropertyValue('--chart-accounts').trim(),
+      products:styles.getPropertyValue('--chart-revenue').trim()};
     var toolbar=element('div',{class:'product-graph-toolbar'});
     var legend=element('div',{class:'product-graph-legend','aria-label':'Node types'});
-    legend.appendChild(element('span',{class:'product-graph-user',text:number.format(network.people)+' users'}));
-    legend.appendChild(element('span',{class:'product-graph-item',text:number.format(network.products)+' products'}));
+    Object.keys(nodeTypes).forEach(function(kind) {
+      var type=nodeTypes[kind];
+      legend.appendChild(element('span',{class:type.style,text:number.format(network.counts[kind])+' '+type.plural}));
+    });
     legend.appendChild(element('span',{text:number.format(network.edges.length)+' connections'}));
     var zoomControls=element('div',{class:'product-graph-zoom'});
     var zoom=element('input',{type:'range',id:'ProductGraphZoom',min:minZoom*100,max:maxZoom*100,value:100,step:1});
@@ -126,8 +135,8 @@
       list.replaceChildren();
       rows.forEach(function(row) {
         var button=element('button',{type:'button',class:'sales-chart-control product-graph-result'});
-        button.appendChild(element('span',{text:row.node.name}));
-        button.appendChild(element('small',{text:row.units === undefined ? row.node.kind : number.format(row.units)+' units'}));
+        button.appendChild(element('span',{class:nodeTypes[row.node.kind].style,text:row.node.name}));
+        button.appendChild(element('small',{text:row.units === undefined ? row.node.kind : row.node.kind+' · '+number.format(row.units)+' units'}));
         button.addEventListener('click',function() { select(row.node); });
         list.appendChild(button);
       });
@@ -176,49 +185,109 @@
     var observer=window.ResizeObserver ? new window.ResizeObserver(function() {
       var width=plot.clientWidth;
       var height=plot.clientHeight;
-      if(dialog.open && width && height && (width !== chart.getWidth() || height !== chart.getHeight())) chart.resize();
+      if(screen.isConnected && !chart.isDisposed() && width && height && (width !== chart.getWidth() || height !== chart.getHeight())) chart.resize();
     }) : null;
-    dialog.addEventListener('close',function() {
+    function cleanup() {
       if(observer) observer.disconnect();
       chart.dispose();
-    },{once:true});
-    chart.setOption(options(network,colors));
-    if(observer) observer.observe(plot);
-    displayZoom();
-    updateConnections();
-  }
-
-  function open(report, element) {
-    if(document.querySelector('.product-graph-dialog[open]')) return;
-    var dialog=element('dialog',{class:'sales-chart-dialog product-graph-dialog','aria-labelledby':'ProductGraphTitle'});
-    var header=element('header',{class:'sales-chart-header'});
-    var title=element('div');
-    title.appendChild(element('h2',{id:'ProductGraphTitle',text:'Product graph'}));
-    title.appendChild(element('p',{text:'Past three months · through '+report.as_of.slice(0,10)}));
-    var close=element('button',{type:'button',class:'sales-chart-control sales-chart-close',text:'Close',autofocus:''});
-    close.addEventListener('click',function() { dialog.close(); });
-    header.appendChild(title);
-    header.appendChild(close);
-    var content=element('div',{class:'sales-chart-content'});
-    var loading=element('p',{class:'sales-chart-status',role:'status',text:'Loading graph…'});
-    content.appendChild(loading);
-    dialog.appendChild(header);
-    dialog.appendChild(content);
-    dialog.addEventListener('close',function() { dialog.remove(); },{once:true});
-    document.body.appendChild(dialog);
-    dialog.showModal();
-    if(!report.links || !report.links.length) {
-      loading.textContent=report.links ? 'No completed purchases in the past three months.' : 'Purchase history is unavailable.';
-      return;
     }
-    window.HackBankSalesChart.loadLibrary().then(function(engine) {
-      if(dialog.open) render(dialog,content,report,engine,element);
-    }).catch(function(error) {
-      console.error('Product graph failed',error);
-      loading.textContent='Could not display the product graph.';
-      content.replaceChildren(loading);
-    });
+    try {
+      chart.setOption(options(network,colors));
+      if(observer) observer.observe(plot);
+      displayZoom();
+      updateConnections();
+    } catch(error) {
+      cleanup();
+      throw error;
+    }
+    return cleanup;
   }
 
-  window.HackBankProductGraph={open:open};
-})(window, document);
+  function mount(container, config) {
+    var element=config.element;
+    var screen=element('section',{class:'product-graph-screen','aria-labelledby':'ProductGraphTitle'});
+    var header=element('header',{class:'product-graph-header'});
+    var title=element('div');
+    var dates=element('p',{class:'product-graph-dates'});
+    title.append(element('h1',{id:'ProductGraphTitle',text:'Product graph'}),dates);
+    var controls=element('div',{class:'product-graph-periods',role:'group','aria-label':'Date range'});
+    var content=element('div');
+    var status=element('p',{class:'sales-chart-status',role:'status'});
+    var requestPrefix='graph-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
+    var sequence=0;
+    var active=null;
+    var timer;
+    var cleanup;
+    var periodButtons=new Map();
+
+    function showStatus(message) {
+      status.textContent=message;
+      content.replaceChildren(status);
+    }
+
+    function dispose() {
+      window.clearTimeout(timer);
+      active=null;
+      if(cleanup) { cleanup(); cleanup=null; }
+    }
+
+    function fail(request, message) {
+      if(active !== request) return;
+      dispose();
+      showStatus(message);
+    }
+
+    function load(period) {
+      if(active && active.pending && period === active.period) return;
+      dispose();
+      var request={id:requestPrefix+'-'+(++sequence),period:period,pending:true};
+      active=request;
+      periodButtons.forEach(function(button,key) { button.setAttribute('aria-pressed',String(key === period)); });
+      dates.textContent='';
+      showStatus('Loading graph…');
+      timer=window.setTimeout(function() { fail(request,'The graph did not load. Tap a date range to try again.'); },15000);
+      window.fetch('post.php',{method:'POST',body:new URLSearchParams({
+        topic:'session/'+config.session+'/product_graph',msg:JSON.stringify({request:request.id,period:period}),
+      })}).then(function(response) {
+        if(!response.ok) throw new Error('Graph request failed');
+        return response.json();
+      }).then(function(result) {
+        if(result.done !== 1) throw new Error('Graph request rejected');
+      }).catch(function() {
+        if(request.pending) fail(request,'The graph could not be loaded. Tap a date range to try again.');
+      });
+    }
+
+    function receive(report) {
+      var request=active;
+      if(!request || !request.pending || request.id !== report.request || request.period !== report.period) return;
+      request.pending=false;
+      window.clearTimeout(timer);
+      dates.textContent=report.from+' to '+report.through;
+      if(!Array.isArray(report.links) || !report.links.length) {
+        showStatus(Array.isArray(report.links) ? 'No completed purchases in this date range.' : 'Purchase history is unavailable.');
+        return;
+      }
+      window.HackBankSalesChart.loadLibrary().then(function(engine) {
+        if(active === request) cleanup=render(screen,content,report.links,new Set(config.getMembers()),engine,element);
+      }).catch(function(error) {
+        console.error('Product graph failed',error);
+        fail(request,'Could not display the product graph. Tap a date range to try again.');
+      });
+    }
+
+    periods.forEach(function(period) {
+      var button=element('button',{type:'button',class:'sales-chart-control',text:period[1]});
+      button.addEventListener('click',function() { load(period[0]); });
+      controls.appendChild(button);
+      periodButtons.set(period[0],button);
+    });
+    header.append(title,controls);
+    screen.append(header,content);
+    container.appendChild(screen);
+    load('90d');
+    return {receive:receive,dispose:dispose};
+  }
+
+  window.HackBankProductGraph={mount:mount};
+})(window);
