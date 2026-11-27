@@ -4,13 +4,13 @@ from unittest.mock import Mock
 
 from pytest import approx
 
-from plugins.product_sales import product_sales, read_product_sales
+from plugins.product_sales import product_sales, read_product_chart, read_product_sales
 
 
-def checkout(stamp, transaction, product, count=1, direction="LOSE"):
+def checkout(stamp, transaction, product, count=1, direction="LOSE", price=2):
     return (
-        f"{stamp} CHECKOUT {transaction} private-account {count} * 2.00 "
-        f"{direction} EUR {count * 2:.2f} # {product}\n"
+        f"{stamp} CHECKOUT {transaction} private-account {count} * {price:.2f} "
+        f"{direction} EUR {count * price:.2f} # {product}\n"
     )
 
 
@@ -160,3 +160,47 @@ def test_command_publishes_only_product_totals_and_handles_missing_history(
             "last_sale": stamp[:10],
         }
     ]
+
+
+def test_chart_fills_calendar_months_and_uses_recorded_revenue(tmp_path):
+    log = tmp_path / "revbank.log"
+    log.write_text(
+        checkout("2023-05-13_12:00:00", 1, "Cola", 12)
+        + checkout("2026-01-02_12:00:00", 2, "Cola", 2, price=1.25)
+        + checkout("2026-01-03_12:00:00", 3, "Cola", 1, price=1.50)
+        + checkout("2026-02-03_12:00:00", 4, "Cola Zero", 2, price=1.5)
+        + checkout("2026-03-04_12:00:00", 5, "Cola", 91, price=1.75)
+        + checkout("2026-03-06_12:00:00", 6, "Cola", 5, price=1.75)
+        + checkout("2026-04-05_12:00:00", 7, "Undo 5", direction="GAIN")
+        + checkout("2026-05-16_12:00:00", 8, "Cola", 10),
+        encoding="utf-8",
+    )
+    assert read_product_chart(log, datetime(2026, 5, 15), "Cola") == [
+        {"month": "2026-01", "units": 3, "revenue_cents": 400},
+        {"month": "2026-02", "units": 0, "revenue_cents": 0},
+        {"month": "2026-03", "units": 5, "revenue_cents": 875},
+        {"month": "2026-04", "units": 0, "revenue_cents": 0},
+        {"month": "2026-05", "units": 0, "revenue_cents": 0},
+    ]
+    assert read_product_chart(log, datetime(2026, 5, 15), "Unknown") == []
+
+
+def test_chart_request_returns_only_monthly_totals(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    master = Mock()
+    plugin = product_sales("test", master)
+    plugin.chart(b'{"request":"invalid/identifier","product":"Caf\xc3\xa9 & tea"}')
+    plugin.chart(b"[]")
+    master.send_message.assert_not_called()
+
+    stamp = datetime.now().strftime("%Y-%m-%d_%H:%M:%S")
+    log = tmp_path / "data" / "revbank.log"
+    log.parent.mkdir()
+    log.write_text(checkout(stamp, 20, "Café & tea", 4, price=1.55), encoding="utf-8")
+    plugin.chart(json.dumps({"request": "chart-3", "product": "Café & tea"}).encode())
+    retain, topic, payload = master.send_message.call_args.args
+    assert not retain and topic == "product_sales_chart"
+    assert "private-account" not in payload
+    result = json.loads(payload)
+    assert result["request"] == "chart-3"
+    assert result["rows"] == [{"month": stamp[:7], "units": 4, "revenue_cents": 620}]

@@ -269,6 +269,9 @@ def run_session(client, SID, action, data):
     elif action == "button_studio":
         session = get_session(SID, client)
         session.plugins["buttonstudio"].configure(data)
+    elif action == "product_sales_chart":
+        session = get_session(SID, client)
+        session.plugins["product_sales"].chart(data)
     else:
         logger.warning("unhandled_session_action sid=%s action=%s", SID, action)
 

@@ -3,6 +3,7 @@
 from calendar import monthrange
 from collections import defaultdict
 from datetime import datetime
+from decimal import Decimal, InvalidOperation
 import json
 from pathlib import Path
 import re
@@ -13,6 +14,9 @@ UNDO = re.compile(r"Undo (\d+)")
 NON_PRODUCTS = {"Deposit", "Declaratie", "Withdrawal or unlisted product"}
 NON_PRODUCT_PREFIXES = ("Give to ", "Taken by ", "Pfand ")
 RATE_MONTH_DAYS = 30
+REPORT_MONTHS = 36
+CHART_TOPIC = "product_sales_chart"
+LOG_PATH = "data/revbank.log"
 
 
 def months_ago(now, months):
@@ -23,12 +27,9 @@ def months_ago(now, months):
     )
 
 
-def read_product_sales(path, now):
-    """Group the units by description, the product identifier in the legacy log."""
-    month, quarter, year, three_years = (
-        months_ago(now, months) for months in (1, 3, 12, 36)
-    )
-    oldest = three_years.strftime("%Y-%m-%d_%H:%M:%S")
+def read_sales(path, now, earliest, product=None):
+    """Read sale lines that remain after processing the log's reversals."""
+    oldest = earliest.strftime("%Y-%m-%d_%H:%M:%S")
     sales = defaultdict(list)
 
     with Path(path).open(encoding="utf-8", errors="replace") as source:
@@ -38,18 +39,29 @@ def read_product_sales(path, now):
             match = CHECKOUT.match(line)
             if not match:
                 continue
-            stamp, transaction, _, count, _, direction, _, description = match.groups()
+            (
+                stamp,
+                transaction,
+                _,
+                count,
+                _,
+                direction,
+                revenue,
+                description,
+            ) = match.groups()
             if len(stamp) != 19:
+                continue
+            reversal = UNDO.fullmatch(description)
+            if not reversal and product is not None and description != product:
                 continue
             try:
                 date = datetime.fromisoformat(stamp.replace("_", "T"))
                 quantity = int(count)
             except ValueError:
                 continue
-            if not three_years <= date <= now:
+            if not earliest <= date <= now:
                 continue
 
-            reversal = UNDO.fullmatch(description)
             if reversal:
                 # Apply in log order: a reversal can reuse the original ID.
                 sales.pop(reversal[1], None)
@@ -60,14 +72,22 @@ def read_product_sales(path, now):
                 and description not in NON_PRODUCTS
                 and not description.startswith(NON_PRODUCT_PREFIXES)
             ):
-                sales[transaction].append((description, quantity, date))
+                sales[transaction].append((description, quantity, date, revenue))
+    return sales.values()
+
+
+def read_product_sales(path, now):
+    """Group the units by description, the product identifier in the legacy log."""
+    month, quarter, year, three_years = (
+        months_ago(now, months) for months in (1, 3, 12, REPORT_MONTHS)
+    )
 
     totals = defaultdict(
         lambda: {"month": 0, "quarter": 0, "year": 0, "three_years": 0}
     )
     sale_days = defaultdict(set)
-    for rows in sales.values():
-        for description, quantity, date in rows:
+    for rows in read_sales(path, now, three_years):
+        for description, quantity, date, _revenue in rows:
             counts = totals[description]
             sale_days[description].add(date.date())
             counts["three_years"] += quantity
@@ -107,6 +127,28 @@ def read_product_sales(path, now):
     )
 
 
+def read_product_chart(path, now, product):
+    earliest = months_ago(now, REPORT_MONTHS)
+    monthly = defaultdict(lambda: {"units": 0, "revenue_cents": 0})
+    for rows in read_sales(path, now, earliest, product):
+        for _, quantity, date, revenue in rows:
+            totals = monthly[date.strftime("%Y-%m")]
+            totals["units"] += quantity
+            try:
+                totals["revenue_cents"] += int(Decimal(revenue) * 100)
+            except InvalidOperation:
+                continue
+
+    if not monthly:
+        return []
+    first = min(monthly)
+    return [
+        {"month": month, **monthly[month]}
+        for offset in range(REPORT_MONTHS, -1, -1)
+        if (month := months_ago(now, offset).strftime("%Y-%m")) >= first
+    ]
+
+
 class product_sales:
     def __init__(self, SID, master):
         self.master = master
@@ -117,12 +159,38 @@ class product_sales:
     def startup(self):
         pass
 
+    def chart(self, payload):
+        try:
+            query = json.loads(payload)
+        except (UnicodeDecodeError, ValueError):
+            return
+        if not isinstance(query, dict):
+            return
+        request = query.get("request")
+        product = query.get("product")
+        if not isinstance(request, str) or not re.fullmatch(
+            r"[A-Za-z0-9_-]{1,80}", request
+        ):
+            return
+        if not isinstance(product, str) or not product or len(product) > 1024:
+            return
+        now = datetime.now()
+        try:
+            rows = read_product_chart(LOG_PATH, now, product)
+        except OSError:
+            rows = None
+        self.master.send_message(
+            False,
+            CHART_TOPIC,
+            json.dumps({"request": request, "as_of": now.isoformat(), "rows": rows}),
+        )
+
     def input(self, text):
         if text != "productsales":
             return None
         now = datetime.now()
         try:
-            rows = read_product_sales("data/revbank.log", now)
+            rows = read_product_sales(LOG_PATH, now)
         except OSError:
             rows = None
         self.master.send_message(

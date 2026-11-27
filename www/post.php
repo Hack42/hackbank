@@ -21,10 +21,14 @@ function request_string($key, $max_length) {
 require_once(__DIR__."/config.php");
 
 $topic = request_string("topic", 128);
-if (!preg_match('/^session\/[A-Za-z0-9_-]{1,64}\/(input|sound_settings|button_studio)$/', $topic)) {
+if (!preg_match('/^session\/[A-Za-z0-9_-]{1,64}\/(input|sound_settings|button_studio|product_sales_chart)$/', $topic)) {
   fail_request("Invalid topic");
 }
-$max_length = str_ends_with($topic, '/button_studio') ? 160 * 1024 : 512;
+$max_length = match (substr($topic, strrpos($topic, '/') + 1)) {
+  'button_studio' => 160 * 1024,
+  'product_sales_chart' => 8 * 1024,
+  default => 512,
+};
 if (!isset($_REQUEST["msg"]) || !is_string($_REQUEST["msg"]) || strlen($_REQUEST["msg"]) > $max_length) {
   fail_request("Invalid msg");
 }

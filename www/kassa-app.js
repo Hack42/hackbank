@@ -27,6 +27,7 @@ document.addEventListener("DOMContentLoaded", function() {
     getTheme:function(user) { return buttonThemes[user] || null; },
     onSaved:updateButtonTheme,
   }) : null;
+  var salesChart=window.HackBankSalesChart ? window.HackBankSalesChart.create({session:session,element:createElement}) : null;
   var currentView='accounts';
   var commandCategory='All commands';
   var soundButtons=[];
@@ -493,6 +494,7 @@ document.addEventListener("DOMContentLoaded", function() {
     if(report.rows && report.rows.length) {
       var summary=createElement('p',{class:'profile-hint',text:'Units sold · As of '});
       summary.appendChild(createElement('time',{datetime:report.as_of,text:report.as_of.slice(0,16).replace('T',' ')}));
+      if(salesChart) summary.appendChild(document.createTextNode(' · Tap a sales number to view its chart.'));
       screen.appendChild(summary);
       screen.appendChild(createElement('p',{class:'profile-hint',text:'Monthly estimates use the past 3 years, skip gaps of at least 30 days between sales, and use a 30-day minimum.'}));
       var table=createElement('table',{class:'product-sales-table','aria-labelledby':'ProductSalesTitle'});
@@ -509,15 +511,48 @@ document.addEventListener("DOMContentLoaded", function() {
           var cell=createElement('td');
           if(column[0] === 'last_sale' && value) {
             cell.appendChild(createElement('time',{datetime:value,text:value}));
-          } else if(column[0] === 'sales_per_month' && typeof value === 'number') {
-            cell.textContent=rateFormat.format(value);
           } else {
-            cell.textContent=value ?? '—';
+            var label=column[0] === 'sales_per_month' && typeof value === 'number' ? rateFormat.format(value) : value ?? '—';
+            if(salesChart && typeof value === 'number') {
+              var openChart=createElement('button',{type:'button',class:'sales-chart-link',text:label,'aria-haspopup':'dialog',
+                'aria-label':sale.product+' · '+column[1]+' · '+label+' · Open chart'});
+              openChart.addEventListener('click',function() { salesChart.open(sale.product,openChart); });
+              cell.className='sales-chart-cell';
+              cell.appendChild(openChart);
+            } else {
+              cell.textContent=label;
+            }
           }
           row.appendChild(cell);
         });
-        return {sale:sale,element:row};
+        return {sale:sale,element:row,searchName:sale.product.toLowerCase()};
       });
+      var filter=createElement('div',{class:'product-sales-filter',role:'search','aria-label':'Product sales'});
+      var filterInput=createElement('input',{id:'ProductSalesFilter',type:'search',placeholder:'filter','aria-label':'Filter products',
+        autocomplete:'off',spellcheck:'false',enterkeyhint:'search'});
+      var clearFilter=createElement('button',{type:'button',class:'profile-action',text:'Clear','aria-label':'Clear product filter'});
+      var filterStatus=createElement('span',{class:'product-sales-filter-status',role:'status'});
+      var filterProducts=function() {
+        var query=filterInput.value.trim().toLowerCase();
+        var visible=0;
+        rows.forEach(function(row) {
+          var matches=row.searchName.includes(query);
+          row.element.hidden=!matches;
+          if(matches) visible++;
+        });
+        clearFilter.disabled=filterInput.value.length === 0;
+        var count=visible === rows.length ? rows.length : visible+' of '+rows.length;
+        filterStatus.textContent=visible ? count+(rows.length === 1 ? ' product' : ' products') : 'No products match your search.';
+      };
+      filterInput.addEventListener('input',filterProducts);
+      clearFilter.addEventListener('click',function() {
+        filterInput.value='';
+        filterProducts();
+        filterInput.focus();
+      });
+      appendChildren(filter,[filterInput,clearFilter,filterStatus]);
+      filterProducts();
+      screen.appendChild(filter);
       var sortedHeader;
       var sortSales=function(key, heading) {
         if(sortedHeader) sortedHeader.removeAttribute('aria-sort');
@@ -910,6 +945,9 @@ document.addEventListener("DOMContentLoaded", function() {
             break;
          case 'history':
             history=JSON.parse(msg);
+            break;
+         case 'product_sales_chart':
+            if(salesChart) salesChart.receive(JSON.parse(msg));
             break;
          case 'buttons':
             dobuttons(msg);
