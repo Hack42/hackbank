@@ -382,6 +382,53 @@ document.addEventListener("DOMContentLoaded", function() {
     });
     return button;
   }
+
+  function enableProfileDragScroll(profile, scroller) {
+    var drag=null;
+    var suppressClick=false;
+    profile.addEventListener('pointerdown',function(event) {
+      if(!event.isPrimary) return;
+      suppressClick=false;
+      drag=null;
+      // Some touchscreens send mouse events. Native touch uses the pane's vertical pan.
+      if(event.pointerType !== 'mouse' || event.button !== 0 || scroller.scrollHeight <= scroller.clientHeight) return;
+      drag={id:event.pointerId,x:event.clientX,y:event.clientY,top:scroller.scrollTop};
+    });
+
+    function endDrag(event) {
+      if(!drag || drag.id !== event.pointerId) return;
+      drag=null;
+      profile.classList.remove('profile-dragging');
+    }
+
+    profile.addEventListener('pointermove',function(event) {
+      if(!drag || drag.id !== event.pointerId) return;
+      if(!(event.buttons & 1)) { endDrag(event); return; }
+      var dy=event.clientY-drag.y;
+      if(!suppressClick) {
+        var dx=event.clientX-drag.x;
+        if(Math.max(Math.abs(dx),Math.abs(dy)) < 8) return;
+        if(Math.abs(dx) >= Math.abs(dy)) { endDrag(event); return; }
+        suppressClick=true;
+        profile.setPointerCapture(event.pointerId);
+        profile.classList.add('profile-dragging');
+        var selection=window.getSelection();
+        if(selection && profile.contains(selection.anchorNode)) selection.removeAllRanges();
+      }
+      event.preventDefault();
+      scroller.scrollTop=drag.top-dy;
+    });
+    ['pointerup','pointercancel','pointerleave','lostpointercapture'].forEach(function(name) {
+      profile.addEventListener(name,endDrag);
+    });
+    profile.addEventListener('click',function(event) {
+      if(!suppressClick || event.detail === 0) return;
+      suppressClick=false;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    },true);
+  }
+
   function makeUserProfile(profile) {
     currentView='profile';
     var isMember=typeof profile.is_member === 'boolean' ? profile.is_member : members.includes(profile.user);
@@ -425,6 +472,7 @@ document.addEventListener("DOMContentLoaded", function() {
     if(!rows.childElementCount) rows.appendChild(createElement('p',{class:'profile-hint',text:profile.history_available ? 'No purchases found.' : 'Purchase history is unavailable.'}));
     screen.appendChild(rows);
     appendTo('#MainButtons',screen);
+    enableProfileDragScroll(screen,first('#MainButtons'));
     if(isMember && profile.user !== 'cash' && window.HackBankPurchaseTimeline) {
       purchaseTimeline=window.HackBankPurchaseTimeline.mount(screen,{
         element:createElement,session:session,user:profile.user,

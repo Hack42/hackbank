@@ -397,6 +397,7 @@ iframe { display: block; border: 0; }
 .profile-balance.rood { color: #a33342; background: #fce6e9; }
 .profile-balance.orange { color: #8b5512; background: #fff0d9; }
 .user-profile h2 { font-size: 18px; }
+.user-profile.profile-dragging { cursor: grabbing; user-select: none; }
 .profile-hint { color: var(--muted); font-size: 13px; margin: 7px 0 14px; }
 .purchase-list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
 .purchase-row { display: flex; align-items: center; gap: 16px; justify-content: space-between; min-height: 70px; padding: 10px 16px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
