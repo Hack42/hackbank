@@ -402,6 +402,13 @@ iframe { display: block; border: 0; }
 .purchase-row { display: flex; align-items: center; gap: 16px; justify-content: space-between; min-height: 70px; padding: 10px 16px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
 .purchase-date { display: block; margin-top: 5px; color: var(--muted); font-size: 12px; }
 .reorder-purchase { min-width: 168px; }
+.product-sales h1 { font-size: 28px; }
+.product-sales-table { width: 100%; border-collapse: separate; border-spacing: 0; }
+.product-sales-table th, .product-sales-table td { padding: .75em .55em; border-bottom: 1px solid var(--line); background: #fff; }
+.product-sales-table thead th { position: sticky; top: 0; background: #e4ecf2; font-size: 14px; }
+.product-sales-table tr > :first-child { text-align: left; overflow-wrap: anywhere; }
+.product-sales-table tr > :not(:first-child) { width: 20%; text-align: right; font-variant-numeric: tabular-nums; }
+.product-sales-table tbody td:nth-child(2) { font-weight: 750; background: #f0f6fa; }
 .dancing-banana, .click-hitmarker { position: fixed; z-index: 100; pointer-events: none; user-select: none; }
 .dancing-banana { width: 40px; height: auto; opacity: 1; transition: opacity 2s linear; image-rendering: pixelated; }
 .dancing-banana.fading { opacity: 0; }
@@ -424,6 +431,8 @@ body.dark-mode { --ink: #e1eaf3; --muted: #a4b6c9; --line: #3a4b60; --panel: #19
 .dark-mode .Knopje:where(:not(.topknop)),
 .dark-mode .command-section, .dark-mode .purchase-row, .dark-mode .audio-volume-card, .dark-mode .mylines, .dark-mode .lines, .dark-mode .infoboxes .Userline { color: #e1eaf3; background-color: #233448; border-color: #40546a; }
 .dark-mode .command-section h2, .dark-mode .audio-volume-label, .dark-mode .audio-volume-value, .dark-mode .audio-status { color: #b8cee3; }
+.dark-mode .product-sales-table th, .dark-mode .product-sales-table td { background: #233448; }
+.dark-mode .product-sales-table thead th, .dark-mode .product-sales-table tbody td:nth-child(2) { background: #2b4258; }
 .dark-mode .command-tab, .dark-mode .archive-tab, .dark-mode .profile-action, .dark-mode .setting-toggle { color: #d9e5ef; background: #26394d; border-color: #445d73; }
 .dark-mode .membership-action { color: #b8eaf9; background: #164459; border-color: #3b88a6; }
 .dark-mode .membership-action:hover { background: #1d536a; border-color: #62a8c1; }

@@ -475,6 +475,51 @@ document.addEventListener("DOMContentLoaded", function() {
     scrollToBottom('#mylines');
     showquestion();
   }
+  function makeProductSales(report) {
+    currentView='product-sales';
+    tabenable=0;
+    pagedButtons=null;
+    filterRestore=null;
+    activateTopButton('commands');
+    showElement('#Secondscreen');
+    clearElement('#MainButtons');
+    clearElement('#TopButtons');
+    var back=createElement('button',{type:'button',class:'profile-action',text:'Back to Sales'});
+    back.addEventListener('click',function() { makeCommandScreen('Sales'); });
+    appendTo('#TopButtons',back);
+
+    var screen=createElement('section',{class:'product-sales'});
+    screen.appendChild(createElement('h1',{id:'ProductSalesTitle',text:'Product sales'}));
+    if(report.rows && report.rows.length) {
+      var summary=createElement('p',{class:'profile-hint',text:'Units sold · As of '});
+      summary.appendChild(createElement('time',{datetime:report.as_of,text:report.as_of.slice(0,16).replace('T',' ')}));
+      screen.appendChild(summary);
+      var table=createElement('table',{class:'product-sales-table','aria-labelledby':'ProductSalesTitle'});
+      var header=appendChildren(createElement('tr'),[
+        createElement('th',{scope:'col',text:'Product'}),
+        createElement('th',{scope:'col','aria-sort':'descending',text:'Past month ↓'}),
+        createElement('th',{scope:'col',text:'Past quarter'}),
+        createElement('th',{scope:'col',text:'Past year'}),
+      ]);
+      table.appendChild(appendChildren(createElement('thead'),[header]));
+      var body=createElement('tbody');
+      report.rows.forEach(function(sale) {
+        body.appendChild(appendChildren(createElement('tr'),[
+          createElement('th',{scope:'row',text:sale.product}),
+          createElement('td',{text:sale.month}),
+          createElement('td',{text:sale.quarter}),
+          createElement('td',{text:sale.year}),
+        ]));
+      });
+      table.appendChild(body);
+      screen.appendChild(table);
+    } else {
+      screen.appendChild(createElement('p',{class:'profile-hint',text:report.rows ? 'No product sales recorded in the past year.' : 'Sales history is unavailable.'}));
+    }
+    appendTo('#MainButtons',screen);
+    first('#MainButtons').scrollTop=0;
+    focus();
+  }
   function makepage_numbers() {
     clearElement('#MainButtons');
     clearElement('#TopButtons');
@@ -775,6 +820,8 @@ document.addEventListener("DOMContentLoaded", function() {
       makepage_history();
       focus();
       tabenable=0;
+    } else if (buttons['special'] === 'product_sales') {
+      makeProductSales(buttons);
     } else if (buttons['special'] === 'products') {
       activateTopButton('products');
       showElement('#Secondscreen');
