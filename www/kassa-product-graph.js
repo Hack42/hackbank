@@ -14,7 +14,7 @@
     var nodes=new Map();
     function node(kind, name) {
       var id=kind+':'+name;
-      if(!nodes.has(id)) nodes.set(id,{id:id,kind:kind,name:name,index:nodes.size,connections:[]});
+      if(!nodes.has(id)) nodes.set(id,{id:id,kind:kind,name:name,connections:[]});
       return nodes.get(id);
     }
     var edges=purchases.map(function(purchase) {
@@ -33,13 +33,17 @@
     return {nodes:nodes,edges:edges,counts:counts};
   }
 
-  function options(network, colors) {
-    var motion=!window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    var graphNodes=Array.from(network.nodes.values(),function(node) {
+  function options(network, colors, plotSize) {
+    var spacing=Math.PI * plotSize * 0.65 / network.nodes.size;
+    var ordered=Array.from(network.nodes.values()).sort(function(a,b) {
+      return nodeTypes[a.kind].category-nodeTypes[b.kind].category || a.name.localeCompare(b.name);
+    });
+    var graphNodes=ordered.map(function(node,index) {
+      node.index=index;
       var type=nodeTypes[node.kind];
       return {id:node.id,name:node.name,kind:node.kind,value:node.connections.length,
         category:type.category,symbol:type.symbol,
-        symbolSize:Math.min(40,13+Math.sqrt(node.connections.length)*4)};
+        symbolSize:Math.max(3,Math.min(40,13+Math.sqrt(node.connections.length)*4,spacing))};
     });
     return {
       animation:false,backgroundColor:colors.background,
@@ -54,15 +58,15 @@
           }
           return event.data.name+'\n'+event.data.kind+' · '+number.format(event.data.value)+' connections';
         }},
-      series:[{id:seriesId,type:'graph',layout:'force',roam:true,draggable:true,zoom:1,
+      series:[{id:seriesId,type:'graph',layout:'circular',roam:true,draggable:true,zoom:1,
         scaleLimit:{min:minZoom,max:maxZoom},selectedMode:'single',
-        left:'9%',right:'9%',top:'9%',bottom:'9%',
-        force:{initLayout:'circular',repulsion:[95,220],edgeLength:[38,125],gravity:0.14,friction:0.6,layoutAnimation:motion},
+        left:'14%',right:'14%',top:'14%',bottom:'14%',
+        circular:{rotateLabel:true},
         categories:Object.keys(nodeTypes).map(function(kind) { return {name:kind}; }),data:graphNodes,links:network.edges,
         label:{show:true,position:'right',color:colors.ink,fontSize:12,textBorderWidth:3,textBorderColor:colors.background},
         labelLayout:{hideOverlap:true},
         itemStyle:{borderColor:colors.background,borderWidth:2},
-        lineStyle:{color:colors.edge,opacity:0.42},
+        lineStyle:{color:colors.edge,opacity:Math.min(0.42,120/network.edges.length),curveness:0.12},
         emphasis:{focus:'adjacency',label:{show:true,color:colors.ink},lineStyle:{opacity:0.95}},
         select:{label:{show:true,color:colors.ink,fontWeight:700},itemStyle:{borderColor:colors.ink,borderWidth:3}},
       }],
@@ -104,7 +108,7 @@
     layout.appendChild(plot);
     layout.appendChild(sidebar);
     content.replaceChildren(toolbar,layout,element('p',{class:'sales-chart-hint',
-      text:'Drag to move or rearrange nodes. Use the slider or pinch to zoom. Thicker lines mean more units bought.'}));
+      text:'Drag the graph to pan, or drag a node around the ring. Use the slider or pinch to zoom. Thicker lines mean more units bought.'}));
 
     var chart=engine.init(plot,null,{renderer:'canvas',useCoarsePointer:true,pointerSize:28,
       devicePixelRatio:Math.min(window.devicePixelRatio || 1,2)});
@@ -137,7 +141,10 @@
         var button=element('button',{type:'button',class:'sales-chart-control product-graph-result'});
         button.appendChild(element('span',{class:nodeTypes[row.node.kind].style,text:row.node.name}));
         button.appendChild(element('small',{text:row.units === undefined ? row.node.kind : row.node.kind+' · '+number.format(row.units)+' units'}));
-        button.addEventListener('click',function() { select(row.node); });
+        button.addEventListener('click',function(event) {
+          select(row.node);
+          if(event.detail === 0) search.focus();
+        });
         list.appendChild(button);
       });
       list.scrollTop=0;
@@ -156,10 +163,22 @@
 
     search.addEventListener('input',updateConnections);
     search.addEventListener('keydown',function(event) {
-      if(event.key === 'Enter' && search.value.trim() && list.firstElementChild) {
+      if(event.key === 'Enter' && !event.isComposing && search.value.trim() && list.firstElementChild) {
         event.preventDefault();
         list.firstElementChild.click();
       }
+    });
+    sidebar.addEventListener('keydown',function(event) {
+      if(event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+      if(event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) return;
+      var forward=event.key === 'ArrowDown';
+      var target=event.target;
+      var next;
+      if(target === search) next=forward ? list.firstElementChild : list.lastElementChild;
+      else if(target.parentElement === list) next=(forward ? target.nextElementSibling : target.previousElementSibling) || search;
+      if(!next) return;
+      event.preventDefault();
+      next.focus();
     });
     zoom.addEventListener('input',function() {
       chart.dispatchAction({type:'graphRoam',seriesId:seriesId,zoom:Number(zoom.value)/100/currentZoom(),
@@ -192,7 +211,7 @@
       chart.dispose();
     }
     try {
-      chart.setOption(options(network,colors));
+      chart.setOption(options(network,colors,Math.min(chart.getWidth(),chart.getHeight())));
       if(observer) observer.observe(plot);
       displayZoom();
       updateConnections();

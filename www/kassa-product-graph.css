@@ -23,6 +23,7 @@
 .product-graph-connections { margin: 0; color: var(--chart-ink); font-size: 15px; overflow-wrap: anywhere; }
 .product-graph-list { display: grid; align-content: start; gap: 6px; min-height: 0; overflow: auto; }
 .product-graph-result { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 3px 8px; text-align: left; overflow-wrap: anywhere; }
+.product-graph-result:focus-visible { outline-offset: -3px; }
 .product-graph-result small { color: var(--chart-muted); white-space: nowrap; }
 
 @media (max-width: 720px) {
