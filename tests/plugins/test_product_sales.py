@@ -1,5 +1,6 @@
 from datetime import datetime
 import json
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 from pytest import approx, mark
@@ -10,6 +11,7 @@ from plugins.product_sales import (
     read_product_chart,
     read_product_graph,
     read_product_sales,
+    read_purchase_timeline,
 )
 
 
@@ -301,3 +303,60 @@ def test_graph_command_opens_view_and_requests_publish_nonretained_connections(
     assert result["period"] == "30d"
     assert result["through"] == stamp[:10]
     assert result["links"] == [{"account": "alice", "product": "Cola", "units": 2}]
+
+
+def test_timeline_sums_daily_quantities_and_sorts_by_most_recent_purchase(tmp_path):
+    log = tmp_path / "revbank.log"
+    log.write_text(
+        checkout("2025-11-26_23:59:59", 1, "Too old", account="alice")
+        + checkout("2025-11-27_00:00:00", 2, "Tea", 2, account="alice")
+        + checkout("2026-04-01_10:00:00", 3, "Tea", 1, account="alice")
+        + checkout("2026-04-01_19:00:00", 4, "Tea", 4, account="alice")
+        + checkout("2026-11-26_09:00:00", 5, "Cola", 2, account="alice")
+        + checkout("2026-11-26_10:00:00", 6, "Water", 1, account="alice")
+        + checkout("2026-11-26_11:00:00", 7, "Juice", 6, account="alice")
+        + checkout(
+            "2026-11-26_12:00:00", 8, "Undo 7", direction="GAIN", account="admin"
+        )
+        + checkout("2026-11-27_09:00:00", 9, "Cola", 7, account="bob")
+        + checkout("2026-11-27_10:00:00", 10, "Deposit", account="alice")
+        + checkout("2026-11-27_12:00:01", 11, "Future", account="alice"),
+        encoding="utf-8",
+    )
+    assert read_purchase_timeline(
+        log, datetime(2026, 11, 27, 12), datetime(2025, 11, 27), "alice"
+    ) == [
+        {"product": "Water", "days": [("2026-11-26", 1)]},
+        {"product": "Cola", "days": [("2026-11-26", 2)]},
+        {"product": "Tea", "days": [("2025-11-27", 2), ("2026-04-01", 5)]},
+    ]
+
+
+def test_timeline_request_returns_one_members_nonretained_history(
+    tmp_path, monkeypatch
+):
+    monkeypatch.chdir(tmp_path)
+    master = Mock()
+    master.accounts = SimpleNamespace(
+        members=["alice"], accounts={"alice": {}, "bob": {}}
+    )
+    plugin = product_sales("test", master)
+    stamp = datetime.now().strftime("%Y-%m-%d_%H:%M:%S")
+    log = tmp_path / "data" / "revbank.log"
+    log.parent.mkdir()
+    log.write_text(
+        checkout(stamp, 1, "Cola", 2, account="alice")
+        + checkout(stamp, 2, "Juice", 3, account="bob"),
+        encoding="utf-8",
+    )
+    plugin.timeline(b'{"request":"invalid/identifier","user":"alice"}')
+    master.send_message.assert_not_called()
+    plugin.timeline(b'{"request":"timeline-1","user":"alice"}')
+    retain, topic, payload = master.send_message.call_args.args
+    assert not retain and topic == "purchase_timeline"
+    result = json.loads(payload)
+    assert result["request"] == "timeline-1"
+    assert result["through"] == stamp[:10]
+    assert result["rows"] == [{"product": "Cola", "days": [[stamp[:10], 2]]}]
+    plugin.timeline(b'{"request":"timeline-2","user":"bob"}')
+    assert json.loads(master.send_message.call_args.args[2])["rows"] is None

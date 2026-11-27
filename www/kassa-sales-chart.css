@@ -19,7 +19,7 @@
 .dark-mode .sales-chart-link { color: #a7d6ff; }
 .dark-mode .sales-chart-link:hover { background: #30495f; }
 
-.sales-chart-dialog, .product-graph-screen {
+.sales-chart-dialog, .product-graph-screen, .purchase-timeline {
   --chart-background: #fff;
   --chart-panel: #f1f6fb;
   --chart-ink: #162a43;
@@ -45,7 +45,7 @@
   color: var(--chart-ink);
   box-shadow: 0 20px 86px #0005;
 }
-.dark-mode .sales-chart-dialog, .dark-mode .product-graph-screen {
+.dark-mode .sales-chart-dialog, .dark-mode .product-graph-screen, .dark-mode .purchase-timeline {
   --chart-background: #182638;
   --chart-panel: #223448;
   --chart-ink: #e4edf7;
@@ -112,6 +112,11 @@
 .sales-chart-plot { width: 100%; height: clamp(320px, 49dvh, 520px); touch-action: none; }
 .sales-chart-hint { margin: 4px 0 12px; color: var(--chart-muted); font-size: 13px; }
 .sales-chart-data { margin-top: 6px; }
+.purchase-timeline { margin-top: 20px; }
+.purchase-timeline-content { margin-top: 8px; padding: 12px; border: 1px solid var(--chart-line); border-radius: 10px; background: var(--chart-background); color: var(--chart-ink); }
+.purchase-timeline-plot { width: 100%; }
+.purchase-timeline-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 14px; }
+.purchase-timeline-controls button:disabled { opacity: .55; cursor: default; }
 .sales-chart-table-wrap { overflow: auto; }
 .sales-chart-table-wrap table { width: 100%; border-collapse: collapse; }
 .sales-chart-table-wrap th, .sales-chart-table-wrap td { padding: 8px 12px; border-bottom: 1px solid var(--chart-line); text-align: left; }

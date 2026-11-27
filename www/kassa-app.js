@@ -29,6 +29,7 @@ document.addEventListener("DOMContentLoaded", function() {
   }) : null;
   var salesChart=window.HackBankSalesChart ? window.HackBankSalesChart.create({session:session,element:createElement}) : null;
   var productGraph=null;
+  var purchaseTimeline=null;
   var currentView='accounts';
   var commandCategory='All commands';
   var soundButtons=[];
@@ -63,6 +64,10 @@ document.addEventListener("DOMContentLoaded", function() {
     if(selector === '#MainButtons' && productGraph) {
       productGraph.dispose();
       productGraph=null;
+    }
+    if(selector === '#MainButtons' && purchaseTimeline) {
+      purchaseTimeline.dispose();
+      purchaseTimeline=null;
     }
     dom.clearElement(selector);
   }
@@ -379,6 +384,7 @@ document.addEventListener("DOMContentLoaded", function() {
   }
   function makeUserProfile(profile) {
     currentView='profile';
+    var isMember=typeof profile.is_member === 'boolean' ? profile.is_member : members.includes(profile.user);
     var screen=createElement('section',{class:'user-profile'});
     var heading=createElement('div',{class:'profile-heading'});
     heading.appendChild(createElement('h1',{text:profile.user}));
@@ -396,7 +402,6 @@ document.addEventListener("DOMContentLoaded", function() {
       actions.appendChild(actionButton('Undo latest transaction','undouserlatest '+profile.undo_transaction+':'+profile.user,'profile-action undo-user-transaction'));
     }
     if(profile.user !== 'cash') {
-      var isMember=typeof profile.is_member === 'boolean' ? profile.is_member : members.includes(profile.user);
       actions.appendChild(actionButton(isMember ? 'Promote to guest' : 'Promote to Member',
         (isMember ? 'delmember ' : 'addmember ')+profile.user,'profile-action membership-action'));
     }
@@ -420,6 +425,11 @@ document.addEventListener("DOMContentLoaded", function() {
     if(!rows.childElementCount) rows.appendChild(createElement('p',{class:'profile-hint',text:profile.history_available ? 'No purchases found.' : 'Purchase history is unavailable.'}));
     screen.appendChild(rows);
     appendTo('#MainButtons',screen);
+    if(isMember && profile.user !== 'cash' && window.HackBankPurchaseTimeline) {
+      purchaseTimeline=window.HackBankPurchaseTimeline.mount(screen,{
+        element:createElement,session:session,user:profile.user,
+      });
+    }
     appendTo('#TopButtons',actionButton('Back to members','abort','profile-action'));
   }
   function dokeys(keys) {
@@ -976,6 +986,9 @@ document.addEventListener("DOMContentLoaded", function() {
             break;
          case 'product_graph':
             if(productGraph) productGraph.receive(JSON.parse(msg));
+            break;
+         case 'purchase_timeline':
+            if(purchaseTimeline) purchaseTimeline.receive(JSON.parse(msg));
             break;
          case 'buttons':
             dobuttons(msg);

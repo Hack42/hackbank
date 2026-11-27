@@ -275,6 +275,9 @@ def run_session(client, SID, action, data):
     elif action == "product_graph":
         session = get_session(SID, client)
         session.plugins["product_sales"].graph(data)
+    elif action == "purchase_timeline":
+        session = get_session(SID, client)
+        session.plugins["product_sales"].timeline(data)
     else:
         logger.warning("unhandled_session_action sid=%s action=%s", SID, action)
 

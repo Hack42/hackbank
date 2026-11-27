@@ -17,6 +17,7 @@ RATE_MONTH_DAYS = 30
 REPORT_MONTHS = 36
 CHART_TOPIC = "product_sales_chart"
 GRAPH_TOPIC = "product_graph"
+TIMELINE_TOPIC = "purchase_timeline"
 GRAPH_PERIODS = {"30d": (30, 0), "90d": (90, 0), "1y": (0, 12), "3y": (0, 36)}
 LOG_PATH = "data/revbank.log"
 
@@ -29,7 +30,7 @@ def months_ago(now, months):
     )
 
 
-def read_sales(path, now, earliest, product=None):
+def read_sales(path, now, earliest, product=None, buyer=None):
     """Read sale lines that remain after processing the log's reversals."""
     oldest = earliest.strftime("%Y-%m-%d_%H:%M:%S")
     sales = defaultdict(list)
@@ -54,8 +55,11 @@ def read_sales(path, now, earliest, product=None):
             if len(stamp) != 19:
                 continue
             reversal = UNDO.fullmatch(description)
-            if not reversal and product is not None and description != product:
-                continue
+            if not reversal:
+                if product is not None and description != product:
+                    continue
+                if buyer is not None and account != buyer:
+                    continue
             try:
                 date = datetime.fromisoformat(stamp.replace("_", "T"))
                 quantity = int(count)
@@ -172,6 +176,21 @@ def read_product_graph(path, now, earliest):
     ]
 
 
+def read_purchase_timeline(path, now, earliest, buyer):
+    days = defaultdict(lambda: defaultdict(int))
+    latest = {}
+    for rows in read_sales(path, now, earliest, buyer=buyer):
+        for product, quantity, date, _, _ in rows:
+            days[product][date.date().isoformat()] += quantity
+            latest[product] = max(latest.get(product, date), date)
+    ordered = sorted(days, key=str.casefold)
+    ordered.sort(key=latest.__getitem__, reverse=True)
+    return [
+        {"product": product, "days": sorted(days[product].items())}
+        for product in ordered
+    ]
+
+
 def parse_view_request(payload):
     try:
         query = json.loads(payload)
@@ -241,6 +260,39 @@ class product_sales:
                     "from": earliest.date().isoformat(),
                     "through": now.date().isoformat(),
                     "links": links,
+                }
+            ),
+        )
+
+    def timeline(self, payload):
+        query = parse_view_request(payload)
+        if query is None:
+            return
+        buyer = query.get("user")
+        if not isinstance(buyer, str) or not buyer:
+            return
+        now = datetime.now()
+        earliest = months_ago(now, 12).replace(
+            hour=0, minute=0, second=0, microsecond=0
+        )
+        rows = None
+        if (
+            buyer in self.master.accounts.members
+            and buyer in self.master.accounts.accounts
+        ):
+            try:
+                rows = read_purchase_timeline(LOG_PATH, now, earliest, buyer)
+            except OSError:
+                pass
+        self.master.send_message(
+            False,
+            TIMELINE_TOPIC,
+            json.dumps(
+                {
+                    "request": query["request"],
+                    "from": earliest.date().isoformat(),
+                    "through": now.date().isoformat(),
+                    "rows": rows,
                 }
             ),
         )
