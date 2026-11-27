@@ -113,10 +113,10 @@
 .sales-chart-hint { margin: 4px 0 12px; color: var(--chart-muted); font-size: 13px; }
 .sales-chart-data { margin-top: 6px; }
 .purchase-timeline { margin-top: 20px; }
+.purchase-timeline-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
 .purchase-timeline-content { margin-top: 8px; padding: 12px; border: 1px solid var(--chart-line); border-radius: 10px; background: var(--chart-background); color: var(--chart-ink); }
 .purchase-timeline-plot { width: 100%; }
-.purchase-timeline-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 14px; }
-.purchase-timeline-controls button:disabled { opacity: .55; cursor: default; }
+.purchase-timeline-controls { display: flex; flex-wrap: wrap; gap: 6px; }
 .sales-chart-table-wrap { overflow: auto; }
 .sales-chart-table-wrap table { width: 100%; border-collapse: collapse; }
 .sales-chart-table-wrap th, .sales-chart-table-wrap td { padding: 8px 12px; border-bottom: 1px solid var(--chart-line); text-align: left; }

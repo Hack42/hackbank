@@ -271,8 +271,11 @@ class product_sales:
         buyer = query.get("user")
         if not isinstance(buyer, str) or not buyer:
             return
+        period = query.get("period", "1y")
+        if not isinstance(period, str) or period not in GRAPH_PERIODS:
+            return
         now = datetime.now()
-        earliest = months_ago(now, 12).replace(
+        earliest = graph_period_start(now, period).replace(
             hour=0, minute=0, second=0, microsecond=0
         )
         rows = None
@@ -290,6 +293,7 @@ class product_sales:
             json.dumps(
                 {
                     "request": query["request"],
+                    "period": period,
                     "from": earliest.date().isoformat(),
                     "through": now.date().isoformat(),
                     "rows": rows,

@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 import json
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -350,13 +350,54 @@ def test_timeline_request_returns_one_members_nonretained_history(
         encoding="utf-8",
     )
     plugin.timeline(b'{"request":"invalid/identifier","user":"alice"}')
+    plugin.timeline(b'{"request":"timeline-1","user":"alice","period":"all"}')
+    plugin.timeline(b'{"request":"timeline-1","user":"alice","period":[]}')
     master.send_message.assert_not_called()
     plugin.timeline(b'{"request":"timeline-1","user":"alice"}')
     retain, topic, payload = master.send_message.call_args.args
     assert not retain and topic == "purchase_timeline"
     result = json.loads(payload)
     assert result["request"] == "timeline-1"
+    assert result["period"] == "1y"
     assert result["through"] == stamp[:10]
     assert result["rows"] == [{"product": "Cola", "days": [[stamp[:10], 2]]}]
     plugin.timeline(b'{"request":"timeline-2","user":"bob"}')
     assert json.loads(master.send_message.call_args.args[2])["rows"] is None
+
+
+@mark.parametrize(
+    ("period", "included"), [("30d", 1), ("90d", 2), ("1y", 3), ("3y", 4)]
+)
+def test_timeline_period_filters_purchases(tmp_path, monkeypatch, period, included):
+    monkeypatch.chdir(tmp_path)
+    master = Mock()
+    master.accounts = SimpleNamespace(members=["alice"], accounts={"alice": {}})
+    plugin = product_sales("test", master)
+    now = datetime.now()
+    dates = [
+        (now - timedelta(days=age)).strftime("%Y-%m-%d_%H:%M:%S")
+        for age in (10, 45, 180, 550, 1200)
+    ]
+    log = tmp_path / "data" / "revbank.log"
+    log.parent.mkdir()
+    log.write_text(
+        "".join(
+            checkout(stamp, index, "Cola", account="alice")
+            for index, stamp in reversed(list(enumerate(dates, 1)))
+        ),
+        encoding="utf-8",
+    )
+    plugin.timeline(
+        json.dumps(
+            {"request": "timeline-1", "user": "alice", "period": period}
+        ).encode()
+    )
+    result = json.loads(master.send_message.call_args.args[2])
+    assert result["period"] == period
+    assert result["from"] == graph_period_start(now, period).date().isoformat()
+    assert result["rows"] == [
+        {
+            "product": "Cola",
+            "days": [[stamp[:10], 1] for stamp in reversed(dates[:included])],
+        }
+    ]
