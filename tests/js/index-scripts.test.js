@@ -29,6 +29,7 @@ test("main index loads split kassa scripts in dependency order", () => {
     "kassa-button-studio.js",
     "kassa-idle-focus.js",
     "kassa-sales-chart.js",
+    "kassa-product-graph.js",
     "kassa-app.js",
   ]);
   assert(!html.includes('src="all.js"'));

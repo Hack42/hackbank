@@ -334,5 +334,5 @@
     return {open:open,receive:receive};
   }
 
-  window.HackBankSalesChart={create:create};
+  window.HackBankSalesChart={create:create,loadLibrary:loadLibrary};
 })(window, document);

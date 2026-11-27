@@ -4,7 +4,12 @@ from unittest.mock import Mock
 
 from pytest import approx
 
-from plugins.product_sales import product_sales, read_product_chart, read_product_sales
+from plugins.product_sales import (
+    product_sales,
+    read_product_chart,
+    read_product_graph,
+    read_product_sales,
+)
 
 
 def checkout(
@@ -224,3 +229,42 @@ def test_chart_request_returns_only_monthly_totals(tmp_path, monkeypatch):
     assert result["rows"] == [
         {"month": stamp[:7], "units": 4, "revenue_cents": 620, "buying_accounts": 1}
     ]
+
+
+def test_graph_combines_recent_non_voided_purchases_by_buyer_and_product(tmp_path):
+    log = tmp_path / "revbank.log"
+    log.write_text(
+        checkout("2026-08-27_11:59:59", 1, "Cola", 10, account="alice")
+        + checkout("2026-08-27_12:00:00", 2, "Cola", 2, account="alice")
+        + checkout("2026-09-10_12:00:00", 3, "Cola", 3, account="alice")
+        + checkout("2026-10-10_12:00:00", 4, "Cola", 1, account="bob")
+        + checkout("2026-10-11_12:00:00", 5, "Tea", 4, account="alice")
+        + checkout("2026-10-12_12:00:00", 6, "Tea", 12, account="bob")
+        + checkout("2026-10-13_12:00:00", 7, "Undo 6", direction="GAIN")
+        + checkout("2026-11-11_12:00:00", 8, "Pfand Cola", account="bob")
+        + checkout("2026-11-27_12:00:01", 9, "Cola", 1, account="bob"),
+        encoding="utf-8",
+    )
+    assert read_product_graph(log, datetime(2026, 11, 27, 12)) == [
+        {"account": "alice", "product": "Cola", "units": 5},
+        {"account": "alice", "product": "Tea", "units": 4},
+        {"account": "bob", "product": "Cola", "units": 1},
+    ]
+
+
+def test_graph_command_publishes_nonretained_connections(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    master = Mock()
+    plugin = product_sales("test", master)
+    log = tmp_path / "data" / "revbank.log"
+    log.parent.mkdir()
+    stamp = datetime.now().strftime("%Y-%m-%d_%H:%M:%S")
+    log.write_text(checkout(stamp, 1, "Cola", 2, account="alice"), encoding="utf-8")
+
+    assert plugin.help()["productgraph"] == "Product graph"
+    assert plugin.input("productgraph") is True
+    retain, topic, payload = master.send_message.call_args.args
+    assert not retain and topic == "buttons"
+    result = json.loads(payload)
+    assert result["special"] == "product_graph"
+    assert result["links"] == [{"account": "alice", "product": "Cola", "units": 2}]

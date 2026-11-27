@@ -154,12 +154,24 @@ def read_product_chart(path, now, product):
     ]
 
 
+def read_product_graph(path, now):
+    earliest = months_ago(now, 3)
+    connections = defaultdict(int)
+    for rows in read_sales(path, now, earliest):
+        for product, quantity, _, _, account in rows:
+            connections[account, product] += quantity
+    return [
+        {"account": account, "product": product, "units": units}
+        for (account, product), units in sorted(connections.items())
+    ]
+
+
 class product_sales:
     def __init__(self, SID, master):
         self.master = master
 
     def help(self):
-        return {"productsales": "Product sales"}
+        return {"productsales": "Product sales", "productgraph": "Product graph"}
 
     def startup(self):
         pass
@@ -191,6 +203,25 @@ class product_sales:
         )
 
     def input(self, text):
+        if text == "productgraph":
+            now = datetime.now()
+            try:
+                links = read_product_graph(LOG_PATH, now)
+            except OSError:
+                links = None
+            # Purchase relationships belong to this view and are not retained by MQTT.
+            self.master.send_message(
+                False,
+                "buttons",
+                json.dumps(
+                    {
+                        "special": "product_graph",
+                        "as_of": now.isoformat(),
+                        "links": links,
+                    }
+                ),
+            )
+            return True
         if text != "productsales":
             return None
         now = datetime.now()

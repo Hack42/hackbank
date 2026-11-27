@@ -488,6 +488,7 @@ document.addEventListener("DOMContentLoaded", function() {
     var back=createElement('button',{type:'button',class:'profile-action',text:'Back to Sales'});
     back.addEventListener('click',function() { makeCommandScreen('Sales'); });
     appendTo('#TopButtons',back);
+    if(commands.productgraph) appendTo('#TopButtons',actionButton('Product graph','productgraph'));
 
     var screen=createElement('section',{class:'product-sales'});
     screen.appendChild(createElement('h1',{id:'ProductSalesTitle',text:'Product sales'}));
@@ -885,6 +886,8 @@ document.addEventListener("DOMContentLoaded", function() {
       tabenable=0;
     } else if (buttons['special'] === 'product_sales') {
       makeProductSales(buttons);
+    } else if (buttons['special'] === 'product_graph' && window.HackBankProductGraph) {
+      window.HackBankProductGraph.open(buttons,createElement);
     } else if (buttons['special'] === 'products') {
       activateTopButton('products');
       showElement('#Secondscreen');
