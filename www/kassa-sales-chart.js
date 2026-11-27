@@ -5,6 +5,7 @@
   var monthFormat=new Intl.DateTimeFormat(undefined,{month:'short',year:'numeric',timeZone:'UTC'});
   var unitsName='Units sold';
   var revenueName='Revenue';
+  var accountsName='Buying accounts';
 
   function monthLabel(month) {
     return monthFormat.format(new Date(month+'-01T00:00:00Z'));
@@ -41,25 +42,26 @@
       animationDuration:340,
       animationDurationUpdate:160,
       backgroundColor:colors.background,
-      color:[colors.units,colors.revenue],
+      color:[colors.units,colors.revenue,colors.accounts],
       textStyle:{color:colors.ink,fontFamily:'system-ui, sans-serif',fontSize:12},
-      aria:{enabled:true,label:{enabled:true,description:'Line chart of units sold and revenue by month. The monthly data table lists the values.'}},
+      aria:{enabled:true,label:{enabled:true,description:'Line chart of units sold, distinct buying accounts and revenue by month. The monthly data table lists the values.'}},
       grid:{left:56,right:66,top:36,bottom:zoom.length ? 86 : 39},
-      legend:{show:false,selected:{[unitsName]:true,[revenueName]:true}},
+      legend:{show:false,selected:{[unitsName]:true,[revenueName]:true,[accountsName]:true}},
       tooltip:{trigger:'axis',triggerOn:'mousemove|click',renderMode:'richText',confine:true,
         backgroundColor:colors.background,borderColor:colors.line,textStyle:{color:colors.ink,fontSize:14},
         axisPointer:{type:'cross',label:{backgroundColor:colors.pointer}},
         formatter:function(points) {
           if(!Array.isArray(points) || !points.length) return '';
           return [points[0].name].concat(points.map(function(point) {
-            return point.seriesName+'  '+(point.seriesIndex === 0 ? units.format(point.value) : euros.format(point.value));
+            var format=point.seriesName === revenueName ? euros : units;
+            return point.seriesName+'  '+(point.value == null ? '—' : format.format(point.value));
           })).join('\n');
         }},
       xAxis:{type:'category',boundaryGap:rows.length === 1,data:rows.map(function(row) { return monthLabel(row.month); }),
         axisLabel:{color:colors.ink,hideOverlap:true},axisLine:{lineStyle:{color:colors.line}}},
       yAxis:[
-        {type:'value',name:'Units',min:0,minInterval:1,splitNumber:4,nameLocation:'end',
-          nameTextStyle:{color:colors.units},axisLabel:{color:colors.units,formatter:function(value) { return units.format(value); }},
+        {type:'value',name:'Count',min:0,minInterval:1,splitNumber:4,nameLocation:'end',
+          nameTextStyle:{color:colors.ink},axisLabel:{color:colors.ink,formatter:function(value) { return units.format(value); }},
           splitLine:{lineStyle:{color:colors.line}}},
         {type:'value',name:'EUR',min:0,splitNumber:4,nameLocation:'end',
           nameTextStyle:{color:colors.revenue},axisLabel:{color:colors.revenue,formatter:'€{value}'},splitLine:{show:false}},
@@ -70,6 +72,8 @@
           areaStyle:{opacity:.14},data:rows.map(function(row) { return row.units; })},
         {id:'revenue',name:revenueName,type:'line',symbol:'diamond',symbolSize:9,lineStyle:{width:3,type:'dashed'},
           yAxisIndex:1,data:rows.map(function(row) { return row.revenue_cents/100; })},
+        {id:'accounts',name:accountsName,type:'line',symbol:'triangle',symbolSize:9,lineStyle:{width:3,type:'dotted'},
+          data:rows.map(function(row) { return row.buying_accounts ?? null; })},
       ],
     };
   }
@@ -133,6 +137,7 @@
       var style=window.getComputedStyle(view.dialog);
       var colors={ink:style.getPropertyValue('--chart-ink').trim(),line:style.getPropertyValue('--chart-line').trim(),
         units:style.getPropertyValue('--chart-units').trim(),revenue:style.getPropertyValue('--chart-revenue').trim(),
+        accounts:style.getPropertyValue('--chart-accounts').trim(),
         background:style.getPropertyValue('--chart-background').trim(),pointer:style.getPropertyValue('--chart-pointer').trim(),
         selection:style.getPropertyValue('--chart-selection').trim()};
       var toolbar=element('div',{class:'sales-chart-toolbar'});
@@ -140,7 +145,7 @@
       var lines=element('div',{class:'sales-chart-controls',role:'group','aria-label':'Visible lines'});
       var tools=element('div',{class:'sales-chart-controls',role:'group','aria-label':'Chart tools'});
       var metrics=element('div',{class:'sales-chart-metrics','aria-label':'Totals for visible months'});
-      var plot=element('div',{class:'sales-chart-plot',role:'img','aria-label':'Monthly units sold and revenue'});
+      var plot=element('div',{class:'sales-chart-plot',role:'img','aria-label':'Monthly units sold, buying accounts and revenue'});
       var hint=element('p',{class:'sales-chart-hint',text:rows.length > 1 ? 'Tap a month for exact values. Pinch or drag the range handles to zoom.' : 'Tap the chart for exact values.'});
       var details=element('details',{class:'sales-chart-data'});
       var data=element('div',{class:'sales-chart-table-wrap'});
@@ -168,10 +173,10 @@
 
       function updateTable() {
         if(!details.open) return;
-        var table=element('table',{'aria-label':'Units and revenue for visible months'});
+        var table=element('table',{'aria-label':'Units, buying accounts and revenue for visible months'});
         var head=element('thead');
         var heading=element('tr');
-        ['Month',unitsName,revenueName].forEach(function(label) { heading.appendChild(element('th',{scope:'col',text:label})); });
+        ['Month',unitsName,accountsName,revenueName].forEach(function(label) { heading.appendChild(element('th',{scope:'col',text:label})); });
         head.appendChild(heading);
         table.appendChild(head);
         var body=element('tbody');
@@ -179,6 +184,7 @@
           var tr=element('tr');
           tr.appendChild(element('th',{scope:'row',text:monthLabel(row.month)}));
           tr.appendChild(element('td',{text:units.format(row.units)}));
+          tr.appendChild(element('td',{text:row.buying_accounts == null ? '—' : units.format(row.buying_accounts)}));
           tr.appendChild(element('td',{text:euros.format(row.revenue_cents/100)}));
           body.appendChild(tr);
         });
@@ -217,23 +223,29 @@
         range.appendChild(control);
         presetButtons.push({button:control,span:months});
       });
-      [['Both',true,true],['Units',true,false],['Revenue',false,true]].forEach(function(mode,index) {
-        var control=button(mode[0],function() {
-          chart.setOption({legend:{selected:{[unitsName]:mode[1],[revenueName]:mode[2]}},yAxis:[{show:mode[1]},{show:mode[2]}]});
+      ['All','Units','Accounts','Revenue'].forEach(function(mode) {
+        var all=mode === 'All';
+        var control=button(mode,function() {
+          var showRevenue=all || mode === 'Revenue';
+          chart.setOption({legend:{selected:{[unitsName]:all || mode === 'Units',
+            [revenueName]:showRevenue,[accountsName]:all || mode === 'Accounts'}},
+            yAxis:[{show:mode !== 'Revenue'},{show:showRevenue}]});
           visibleButtons.forEach(function(item) { item.setAttribute('aria-pressed',String(item === control)); });
-        },{'aria-pressed':String(index === 0),'data-series':mode[0].toLowerCase()});
+        },{'aria-pressed':String(all),'data-series':mode.toLowerCase()});
         lines.appendChild(control);
         visibleButtons.push(control);
       });
       var highlight=button('Peak & average',function() {
         var enabled=highlight.getAttribute('aria-pressed') !== 'true';
         highlight.setAttribute('aria-pressed',String(enabled));
-        chart.setOption({series:['units','revenue'].map(function(id) {
-          var isUnits=id === 'units';
-          var color=isUnits ? colors.units : colors.revenue;
-          return {id:id,markLine:{symbol:'none',label:{formatter:isUnits ? 'Units average' : 'Revenue average',
-            position:isUnits ? 'insideStartTop' : 'insideEndTop',color:color},data:enabled ? [{type:'average',name:'Average'}] : []},
-            markPoint:{symbol:isUnits ? 'circle' : 'diamond',symbolSize:isUnits ? 18 : 12,label:{show:false},
+        chart.setOption({series:[
+          {id:'units',label:'Units avg.',position:'insideStartTop',symbol:'circle',size:18},
+          {id:'revenue',label:'Revenue avg.',position:'insideEndTop',symbol:'diamond',size:12},
+          {id:'accounts',label:'Accounts avg.',position:'insideMiddleTop',symbol:'triangle',size:13},
+        ].map(function(mark) {
+          return {id:mark.id,markLine:{symbol:'none',label:{formatter:mark.label,
+            position:mark.position,color:colors[mark.id],fontSize:11},data:enabled ? [{type:'average',name:'Average'}] : []},
+            markPoint:{symbol:mark.symbol,symbolSize:mark.size,label:{show:false},
               itemStyle:{borderColor:colors.background,borderWidth:2},data:enabled ? [{type:'max',name:'Peak'}] : []}};
         })});
       },{'aria-pressed':'false'});

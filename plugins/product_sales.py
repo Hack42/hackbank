@@ -42,7 +42,7 @@ def read_sales(path, now, earliest, product=None):
             (
                 stamp,
                 transaction,
-                _,
+                account,
                 count,
                 _,
                 direction,
@@ -72,7 +72,9 @@ def read_sales(path, now, earliest, product=None):
                 and description not in NON_PRODUCTS
                 and not description.startswith(NON_PRODUCT_PREFIXES)
             ):
-                sales[transaction].append((description, quantity, date, revenue))
+                sales[transaction].append(
+                    (description, quantity, date, revenue, account)
+                )
     return sales.values()
 
 
@@ -87,7 +89,7 @@ def read_product_sales(path, now):
     )
     sale_days = defaultdict(set)
     for rows in read_sales(path, now, three_years):
-        for description, quantity, date, _revenue in rows:
+        for description, quantity, date, _revenue, _account in rows:
             counts = totals[description]
             sale_days[description].add(date.date())
             counts["three_years"] += quantity
@@ -130,10 +132,13 @@ def read_product_sales(path, now):
 def read_product_chart(path, now, product):
     earliest = months_ago(now, REPORT_MONTHS)
     monthly = defaultdict(lambda: {"units": 0, "revenue_cents": 0})
+    buyers = defaultdict(set)
     for rows in read_sales(path, now, earliest, product):
-        for _, quantity, date, revenue in rows:
-            totals = monthly[date.strftime("%Y-%m")]
+        for _, quantity, date, revenue, account in rows:
+            month = date.strftime("%Y-%m")
+            totals = monthly[month]
             totals["units"] += quantity
+            buyers[month].add(account)
             try:
                 totals["revenue_cents"] += int(Decimal(revenue) * 100)
             except InvalidOperation:
@@ -143,7 +148,7 @@ def read_product_chart(path, now, product):
         return []
     first = min(monthly)
     return [
-        {"month": month, **monthly[month]}
+        {"month": month, **monthly[month], "buying_accounts": len(buyers[month])}
         for offset in range(REPORT_MONTHS, -1, -1)
         if (month := months_ago(now, offset).strftime("%Y-%m")) >= first
     ]

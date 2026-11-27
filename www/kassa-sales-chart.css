@@ -26,6 +26,7 @@
   --chart-muted: #53677e;
   --chart-line: #d9e4ee;
   --chart-units: #265dc0;
+  --chart-accounts: #087657;
   --chart-revenue: #a9510c;
   --chart-pointer: #314965;
   --chart-selection: #2f74c42e;
@@ -49,6 +50,7 @@
   --chart-muted: #b3c5d8;
   --chart-line: #3d5067;
   --chart-units: #8ab8ff;
+  --chart-accounts: #74dbb5;
   --chart-revenue: #ffc583;
   --chart-pointer: #3c5874;
   --chart-selection: #8ab8ff33;
@@ -101,8 +103,9 @@
   touch-action: manipulation;
 }
 .sales-chart-control:hover, .sales-chart-control[aria-pressed="true"] { border-color: var(--chart-units); background: var(--chart-active); }
-.sales-chart-control[data-series="units"]::before, .sales-chart-control[data-series="revenue"]::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 7px; background: var(--chart-units); border-radius: 50%; }
+.sales-chart-control[data-series="units"]::before, .sales-chart-control[data-series="revenue"]::before, .sales-chart-control[data-series="accounts"]::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 7px; background: var(--chart-units); border-radius: 50%; }
 .sales-chart-control[data-series="revenue"]::before { background: var(--chart-revenue); border-radius: 1px; transform: rotate(45deg); }
+.sales-chart-control[data-series="accounts"]::before { background: var(--chart-accounts); border-radius: 0; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 .sales-chart-close { flex-shrink: 0; min-width: 82px; }
 .sales-chart-plot { width: 100%; height: clamp(320px, 49dvh, 520px); touch-action: none; }
 .sales-chart-hint { margin: 4px 0 12px; color: var(--chart-muted); font-size: 13px; }

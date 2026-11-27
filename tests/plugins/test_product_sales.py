@@ -7,9 +7,17 @@ from pytest import approx
 from plugins.product_sales import product_sales, read_product_chart, read_product_sales
 
 
-def checkout(stamp, transaction, product, count=1, direction="LOSE", price=2):
+def checkout(
+    stamp,
+    transaction,
+    product,
+    count=1,
+    direction="LOSE",
+    price=2,
+    account="private-account",
+):
     return (
-        f"{stamp} CHECKOUT {transaction} private-account {count} * {price:.2f} "
+        f"{stamp} CHECKOUT {transaction} {account} {count} * {price:.2f} "
         f"{direction} EUR {count * price:.2f} # {product}\n"
     )
 
@@ -162,25 +170,35 @@ def test_command_publishes_only_product_totals_and_handles_missing_history(
     ]
 
 
-def test_chart_fills_calendar_months_and_uses_recorded_revenue(tmp_path):
+def test_chart_fills_months_with_distinct_buyers_and_recorded_revenue(tmp_path):
     log = tmp_path / "revbank.log"
     log.write_text(
         checkout("2023-05-13_12:00:00", 1, "Cola", 12)
         + checkout("2026-01-02_12:00:00", 2, "Cola", 2, price=1.25)
         + checkout("2026-01-03_12:00:00", 3, "Cola", 1, price=1.50)
+        + checkout(
+            "2026-01-03_12:01:00", 9, "Cola", 2, price=2.25, account="second-account"
+        )
         + checkout("2026-02-03_12:00:00", 4, "Cola Zero", 2, price=1.5)
-        + checkout("2026-03-04_12:00:00", 5, "Cola", 91, price=1.75)
+        + checkout(
+            "2026-03-04_12:00:00",
+            5,
+            "Cola",
+            91,
+            price=1.75,
+            account="voided-only-account",
+        )
         + checkout("2026-03-06_12:00:00", 6, "Cola", 5, price=1.75)
         + checkout("2026-04-05_12:00:00", 7, "Undo 5", direction="GAIN")
         + checkout("2026-05-16_12:00:00", 8, "Cola", 10),
         encoding="utf-8",
     )
     assert read_product_chart(log, datetime(2026, 5, 15), "Cola") == [
-        {"month": "2026-01", "units": 3, "revenue_cents": 400},
-        {"month": "2026-02", "units": 0, "revenue_cents": 0},
-        {"month": "2026-03", "units": 5, "revenue_cents": 875},
-        {"month": "2026-04", "units": 0, "revenue_cents": 0},
-        {"month": "2026-05", "units": 0, "revenue_cents": 0},
+        {"month": "2026-01", "units": 5, "revenue_cents": 850, "buying_accounts": 2},
+        {"month": "2026-02", "units": 0, "revenue_cents": 0, "buying_accounts": 0},
+        {"month": "2026-03", "units": 5, "revenue_cents": 875, "buying_accounts": 1},
+        {"month": "2026-04", "units": 0, "revenue_cents": 0, "buying_accounts": 0},
+        {"month": "2026-05", "units": 0, "revenue_cents": 0, "buying_accounts": 0},
     ]
     assert read_product_chart(log, datetime(2026, 5, 15), "Unknown") == []
 
@@ -203,4 +221,6 @@ def test_chart_request_returns_only_monthly_totals(tmp_path, monkeypatch):
     assert "private-account" not in payload
     result = json.loads(payload)
     assert result["request"] == "chart-3"
-    assert result["rows"] == [{"month": stamp[:7], "units": 4, "revenue_cents": 620}]
+    assert result["rows"] == [
+        {"month": stamp[:7], "units": 4, "revenue_cents": 620, "buying_accounts": 1}
+    ]
