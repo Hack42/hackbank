@@ -2,6 +2,7 @@
   var library;
   var units=new Intl.NumberFormat();
   var euros=new Intl.NumberFormat(undefined,{style:'currency',currency:'EUR'});
+  var wholeEuros=new Intl.NumberFormat(undefined,{style:'currency',currency:'EUR',maximumFractionDigits:0});
   var monthFormat=new Intl.DateTimeFormat(undefined,{month:'short',year:'numeric',timeZone:'UTC'});
   var unitsName='Units sold';
   var revenueName='Revenue';
@@ -29,6 +30,17 @@
   }
 
   function chartOptions(rows, colors, start) {
+    function pointLabels(color, format, placement) {
+      return {
+        showAllSymbol:true,
+        label:{show:true,position:'top',color:color,fontSize:11,fontWeight:700,
+          textBorderColor:colors.background,textBorderWidth:2,
+          formatter:function(point) { return point.value == null ? '' : format.format(point.value); },
+          ...placement},
+        labelLayout:{hideOverlap:true},
+      };
+    }
+
     var range={xAxisIndex:0,startValue:start,endValue:rows.length-1,throttle:80};
     var zoom=rows.length > 1 ? [
       Object.assign({id:'months',type:'slider',height:40,bottom:12,handleSize:'100%',brushSelect:false,
@@ -60,23 +72,22 @@
       xAxis:{type:'category',boundaryGap:rows.length === 1,data:rows.map(function(row) { return monthLabel(row.month); }),
         axisLabel:{color:colors.ink,hideOverlap:true},axisLine:{lineStyle:{color:colors.line}}},
       yAxis:[
-        {type:'value',name:'Unit Count',min:0,minInterval:1,splitNumber:4,nameLocation:'end',nameGap:24,
+        {type:'value',name:'Unit Count',min:0,minInterval:1,splitNumber:4,nameLocation:'end',nameGap:24,boundaryGap:[0,'20%'],
           nameTextStyle:{color:colors.ink},axisLabel:{color:colors.ink,formatter:function(value) { return units.format(value); }},
           splitLine:{lineStyle:{color:colors.line}}},
-        {type:'value',name:'EUR',min:0,splitNumber:4,nameLocation:'end',
+        {type:'value',name:'EUR',min:0,splitNumber:4,nameLocation:'end',boundaryGap:[0,'20%'],
           nameTextStyle:{color:colors.revenue},axisLabel:{color:colors.revenue,formatter:'€{value}'},splitLine:{show:false}},
       ],
       dataZoom:zoom,
       series:[
         {id:'units',name:unitsName,type:'line',symbol:'circle',symbolSize:8,lineStyle:{width:3},
+          ...pointLabels(colors.units,units,{distance:22,align:'right',offset:[-9,0]}),
           areaStyle:{opacity:.14},data:rows.map(function(row) { return row.units; })},
         {id:'revenue',name:revenueName,type:'line',symbol:'diamond',symbolSize:9,lineStyle:{width:3,type:'dashed'},
+          ...pointLabels(colors.revenue,wholeEuros,{distance:40,align:'left',offset:[9,0]}),
           yAxisIndex:1,data:rows.map(function(row) { return row.revenue_cents/100; })},
-        {id:'accounts',name:accountsName,type:'line',symbol:'triangle',symbolSize:9,showAllSymbol:true,lineStyle:{width:3,type:'dotted'},
-          label:{show:true,position:'top',distance:4,color:colors.accounts,fontSize:11,fontWeight:700,
-            textBorderColor:colors.background,textBorderWidth:2,
-            formatter:function(point) { return point.value == null ? '' : units.format(point.value); }},
-          labelLayout:{hideOverlap:true},
+        {id:'accounts',name:accountsName,type:'line',symbol:'triangle',symbolSize:9,lineStyle:{width:3,type:'dotted'},
+          ...pointLabels(colors.accounts,units,{distance:4}),
           data:rows.map(function(row) { return row.buying_accounts ?? null; })},
       ],
     };
@@ -249,7 +260,7 @@
           {id:'accounts',label:'Accounts avg.',position:'insideMiddleTop',symbol:'triangle',size:13},
         ].map(function(mark) {
           return {id:mark.id,markLine:{symbol:'none',label:{formatter:mark.label,
-            position:mark.position,distance:[5,19],color:colors[mark.id],fontSize:11},data:enabled ? [{type:'average',name:'Average'}] : []},
+            position:mark.position,distance:[5,58],color:colors[mark.id],fontSize:11},data:enabled ? [{type:'average',name:'Average'}] : []},
             markPoint:{symbol:mark.symbol,symbolSize:mark.size,label:{show:false},
               itemStyle:{borderColor:colors.background,borderWidth:2},data:enabled ? [{type:'max',name:'Peak'}] : []}};
         })});
