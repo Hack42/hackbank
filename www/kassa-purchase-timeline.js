@@ -127,6 +127,7 @@
     header.append(element('h2',{id:'PurchaseTimelineTitle',text:'Purchase timeline'}),ranges);
     section.append(header,content);
     parent.appendChild(section);
+    var scroller=section.closest('#MainButtons');
     var prefix='timeline-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
     var sequence=0;
     var active;
@@ -135,7 +136,16 @@
     var selectedPeriod;
     var periodButtons=new Map();
 
+    function preserveRangePosition() {
+      if(!scroller) return;
+      // Leave enough room below the controls for the current scroll position.
+      var bottom=scroller.getBoundingClientRect().top+scroller.clientTop+scroller.clientHeight;
+      var height=bottom-section.getBoundingClientRect().top;
+      section.style.minHeight=scroller.scrollTop > 0 && height > 0 ? Math.ceil(height)+'px' : '';
+    }
+
     function status(text,retry) {
+      preserveRangePosition();
       content.replaceChildren(element('p',{class:'sales-chart-status',role:'status',text:text}));
       if(retry) {
         var button=element('button',{type:'button',class:'sales-chart-control',text:'Try again'});
@@ -148,7 +158,6 @@
       active=null;
       window.clearTimeout(timer);
       if(cleanup) { cleanup(); cleanup=null; }
-      content.replaceChildren();
     }
 
     function current(request) {
@@ -197,7 +206,9 @@
         return;
       }
       window.HackBankSalesChart.loadLibrary().then(function(engine) {
-        if(current(request)) cleanup=render(content,reply,engine,element);
+        if(!current(request)) return;
+        preserveRangePosition();
+        cleanup=render(content,reply,engine,element);
       }).catch(function(error) {
         console.error('Purchase timeline failed',error);
         fail(request,'Could not display the purchase timeline.');
