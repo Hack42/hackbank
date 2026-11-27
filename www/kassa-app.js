@@ -495,26 +495,42 @@ document.addEventListener("DOMContentLoaded", function() {
       summary.appendChild(createElement('time',{datetime:report.as_of,text:report.as_of.slice(0,16).replace('T',' ')}));
       screen.appendChild(summary);
       var table=createElement('table',{class:'product-sales-table','aria-labelledby':'ProductSalesTitle'});
-      var header=appendChildren(createElement('tr'),[
-        createElement('th',{scope:'col',text:'Product'}),
-        createElement('th',{scope:'col','aria-sort':'descending',text:'Past month ↓'}),
-        createElement('th',{scope:'col',text:'Past quarter'}),
-        createElement('th',{scope:'col',text:'Past year'}),
-      ]);
-      table.appendChild(appendChildren(createElement('thead'),[header]));
+      var columns=[['month','Past month'],['quarter','Past quarter'],['year','Past year'],['three_years','Past 3 years']];
+      var header=createElement('tr');
+      header.appendChild(createElement('th',{scope:'col',text:'Product'}));
       var body=createElement('tbody');
-      report.rows.forEach(function(sale) {
-        body.appendChild(appendChildren(createElement('tr'),[
-          createElement('th',{scope:'row',text:sale.product}),
-          createElement('td',{text:sale.month}),
-          createElement('td',{text:sale.quarter}),
-          createElement('td',{text:sale.year}),
-        ]));
+      var rows=report.rows.map(function(sale) {
+        var row=createElement('tr');
+        row.appendChild(createElement('th',{scope:'row',text:sale.product}));
+        columns.forEach(function(column) {
+          row.appendChild(createElement('td',{text:sale[column[0]] ?? '—'}));
+        });
+        return {sale:sale,element:row};
       });
+      var sortedHeader;
+      var sortSales=function(key, heading) {
+        if(sortedHeader) sortedHeader.removeAttribute('aria-sort');
+        sortedHeader=heading;
+        sortedHeader.setAttribute('aria-sort','descending');
+        rows.slice().sort(function(a,b) {
+          return (b.sale[key] ?? 0) - (a.sale[key] ?? 0);
+        }).forEach(function(row) { body.appendChild(row.element); });
+        first('#MainButtons').scrollTop=0;
+      };
+      columns.forEach(function(column) {
+        var heading=createElement('th',{scope:'col'});
+        var sortButton=createElement('button',{type:'button',class:'product-sales-sort',text:column[1]});
+        sortButton.appendChild(createElement('span',{class:'product-sales-direction','aria-hidden':'true',text:'↓'}));
+        sortButton.addEventListener('click',function() { sortSales(column[0],heading); });
+        heading.appendChild(sortButton);
+        header.appendChild(heading);
+      });
+      sortSales('month',header.children[1]);
+      table.appendChild(appendChildren(createElement('thead'),[header]));
       table.appendChild(body);
       screen.appendChild(table);
     } else {
-      screen.appendChild(createElement('p',{class:'profile-hint',text:report.rows ? 'No product sales recorded in the past year.' : 'Sales history is unavailable.'}));
+      screen.appendChild(createElement('p',{class:'profile-hint',text:report.rows ? 'No product sales recorded in the past three years.' : 'Sales history is unavailable.'}));
     }
     appendTo('#MainButtons',screen);
     first('#MainButtons').scrollTop=0;

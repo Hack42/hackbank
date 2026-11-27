@@ -15,7 +15,10 @@ def checkout(stamp, transaction, product, count=1, direction="LOSE"):
 def test_rolling_periods_sum_units_and_sort_by_latest_month(tmp_path):
     log = tmp_path / "revbank.log"
     log.write_text(
-        checkout("2025-05-31_11:59:59", 1, "Too old", 99)
+        checkout("2023-05-31_11:59:59", 90, "Too old", 99)
+        + checkout("2023-05-31_12:00:00", 91, "Lager", 40)
+        + checkout("2024-08-12_12:00:00", 92, "Coffee", 8)
+        + checkout("2025-05-31_11:59:59", 1, "Coffee", 4)
         + checkout("2025-05-31_12:00:00", 2, "Coffee", 20)
         + checkout("2026-02-28_12:00:00", 3, "Coffee", 10)
         + checkout("2026-04-30_11:59:59", 4, "Cola", 4)
@@ -25,9 +28,10 @@ def test_rolling_periods_sum_units_and_sort_by_latest_month(tmp_path):
         encoding="utf-8",
     )
     assert read_product_sales(log, datetime(2026, 5, 31, 12)) == [
-        {"product": "Club-Mate", "month": 6, "quarter": 6, "year": 6},
-        {"product": "Coffee", "month": 2, "quarter": 12, "year": 32},
-        {"product": "Cola", "month": 0, "quarter": 4, "year": 4},
+        {"product": "Club-Mate", "month": 6, "quarter": 6, "year": 6, "three_years": 6},
+        {"product": "Coffee", "month": 2, "quarter": 12, "year": 32, "three_years": 44},
+        {"product": "Cola", "month": 0, "quarter": 4, "year": 4, "three_years": 4},
+        {"product": "Lager", "month": 0, "quarter": 0, "year": 0, "three_years": 40},
     ]
 
 
@@ -35,7 +39,9 @@ def test_excludes_reversed_sales_and_non_product_lines(tmp_path):
     stamp = "2026-05-30_12:00:00"
     log = tmp_path / "revbank.log"
     log.write_text(
-        checkout(stamp, 1, "Cola", 3)
+        checkout("2024-05-30_12:00:00", 90, "Lager", 30)
+        + checkout(stamp, 91, "Undo 90", direction="GAIN")
+        + checkout(stamp, 1, "Cola", 3)
         + checkout(stamp, 1, "Chips", 2)
         + checkout(stamp, 1, "Undo 1", direction="GAIN")
         + checkout(stamp, 1, "Cola", 2)  # Re-checkout after restore in the same second.
@@ -50,7 +56,7 @@ def test_excludes_reversed_sales_and_non_product_lines(tmp_path):
         encoding="utf-8",
     )
     assert read_product_sales(log, datetime(2026, 5, 31)) == [
-        {"product": "Cola", "month": 2, "quarter": 2, "year": 2},
+        {"product": "Cola", "month": 2, "quarter": 2, "year": 2, "three_years": 2},
     ]
 
 
@@ -77,4 +83,6 @@ def test_command_publishes_only_product_totals_and_handles_missing_history(
     assert "private-account" not in payload
     result = json.loads(payload)
     assert result["special"] == "product_sales"
-    assert result["rows"] == [{"product": "Cola", "month": 2, "quarter": 2, "year": 2}]
+    assert result["rows"] == [
+        {"product": "Cola", "month": 2, "quarter": 2, "year": 2, "three_years": 2}
+    ]

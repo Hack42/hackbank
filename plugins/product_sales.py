@@ -24,8 +24,10 @@ def months_ago(now, months):
 
 def read_product_sales(path, now):
     """Group the units by description, the product identifier in the legacy log."""
-    month, quarter, year = (months_ago(now, months) for months in (1, 3, 12))
-    oldest = year.strftime("%Y-%m-%d_%H:%M:%S")
+    month, quarter, year, three_years = (
+        months_ago(now, months) for months in (1, 3, 12, 36)
+    )
+    oldest = three_years.strftime("%Y-%m-%d_%H:%M:%S")
     sales = defaultdict(list)
 
     with Path(path).open(encoding="utf-8", errors="replace") as source:
@@ -43,7 +45,7 @@ def read_product_sales(path, now):
                 quantity = int(count)
             except ValueError:
                 continue
-            if not year <= date <= now:
+            if not three_years <= date <= now:
                 continue
 
             reversal = UNDO.fullmatch(description)
@@ -59,11 +61,15 @@ def read_product_sales(path, now):
             ):
                 sales[transaction].append((description, quantity, date))
 
-    totals = defaultdict(lambda: {"month": 0, "quarter": 0, "year": 0})
+    totals = defaultdict(
+        lambda: {"month": 0, "quarter": 0, "year": 0, "three_years": 0}
+    )
     for rows in sales.values():
         for description, quantity, date in rows:
             counts = totals[description]
-            counts["year"] += quantity
+            counts["three_years"] += quantity
+            if date >= year:
+                counts["year"] += quantity
             if date >= quarter:
                 counts["quarter"] += quantity
             if date >= month:
