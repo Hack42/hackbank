@@ -60,7 +60,7 @@
       xAxis:{type:'category',boundaryGap:rows.length === 1,data:rows.map(function(row) { return monthLabel(row.month); }),
         axisLabel:{color:colors.ink,hideOverlap:true},axisLine:{lineStyle:{color:colors.line}}},
       yAxis:[
-        {type:'value',name:'Count',min:0,minInterval:1,splitNumber:4,nameLocation:'end',
+        {type:'value',name:'Unit Count',min:0,minInterval:1,splitNumber:4,nameLocation:'end',nameGap:24,
           nameTextStyle:{color:colors.ink},axisLabel:{color:colors.ink,formatter:function(value) { return units.format(value); }},
           splitLine:{lineStyle:{color:colors.line}}},
         {type:'value',name:'EUR',min:0,splitNumber:4,nameLocation:'end',
@@ -72,7 +72,11 @@
           areaStyle:{opacity:.14},data:rows.map(function(row) { return row.units; })},
         {id:'revenue',name:revenueName,type:'line',symbol:'diamond',symbolSize:9,lineStyle:{width:3,type:'dashed'},
           yAxisIndex:1,data:rows.map(function(row) { return row.revenue_cents/100; })},
-        {id:'accounts',name:accountsName,type:'line',symbol:'triangle',symbolSize:9,lineStyle:{width:3,type:'dotted'},
+        {id:'accounts',name:accountsName,type:'line',symbol:'triangle',symbolSize:9,showAllSymbol:true,lineStyle:{width:3,type:'dotted'},
+          label:{show:true,position:'top',distance:4,color:colors.accounts,fontSize:11,fontWeight:700,
+            textBorderColor:colors.background,textBorderWidth:2,
+            formatter:function(point) { return point.value == null ? '' : units.format(point.value); }},
+          labelLayout:{hideOverlap:true},
           data:rows.map(function(row) { return row.buying_accounts ?? null; })},
       ],
     };
@@ -226,10 +230,11 @@
       ['All','Units','Accounts','Revenue'].forEach(function(mode) {
         var all=mode === 'All';
         var control=button(mode,function() {
+          var showUnits=all || mode === 'Units';
           var showRevenue=all || mode === 'Revenue';
-          chart.setOption({legend:{selected:{[unitsName]:all || mode === 'Units',
+          chart.setOption({legend:{selected:{[unitsName]:showUnits,
             [revenueName]:showRevenue,[accountsName]:all || mode === 'Accounts'}},
-            yAxis:[{show:mode !== 'Revenue'},{show:showRevenue}]});
+            yAxis:[{show:showUnits},{show:showRevenue}]});
           visibleButtons.forEach(function(item) { item.setAttribute('aria-pressed',String(item === control)); });
         },{'aria-pressed':String(all),'data-series':mode.toLowerCase()});
         lines.appendChild(control);
@@ -244,7 +249,7 @@
           {id:'accounts',label:'Accounts avg.',position:'insideMiddleTop',symbol:'triangle',size:13},
         ].map(function(mark) {
           return {id:mark.id,markLine:{symbol:'none',label:{formatter:mark.label,
-            position:mark.position,color:colors[mark.id],fontSize:11},data:enabled ? [{type:'average',name:'Average'}] : []},
+            position:mark.position,distance:[5,19],color:colors[mark.id],fontSize:11},data:enabled ? [{type:'average',name:'Average'}] : []},
             markPoint:{symbol:mark.symbol,symbolSize:mark.size,label:{show:false},
               itemStyle:{borderColor:colors.background,borderWidth:2},data:enabled ? [{type:'max',name:'Peak'}] : []}};
         })});
