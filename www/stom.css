@@ -403,11 +403,13 @@ iframe { display: block; border: 0; }
 .purchase-date { display: block; margin-top: 5px; color: var(--muted); font-size: 12px; }
 .reorder-purchase { min-width: 168px; }
 .product-sales h1 { font-size: 28px; }
-.product-sales-table { width: 100%; border-collapse: separate; border-spacing: 0; }
+#MainButtons:has(.product-sales) { overflow-x: auto; touch-action: pan-x pan-y; }
+.product-sales-table { width: 100%; min-width: 30rem; border-collapse: separate; border-spacing: 0; }
 .product-sales-table th, .product-sales-table td { padding: .75em .55em; border-bottom: 1px solid var(--line); background: #fff; }
 .product-sales-table thead th { position: sticky; top: 0; background: #e4ecf2; font-size: 14px; }
 .product-sales-table tr > :first-child { text-align: left; overflow-wrap: anywhere; }
-.product-sales-table tr > :not(:first-child) { width: 16%; text-align: right; font-variant-numeric: tabular-nums; }
+.product-sales-table tr > :not(:first-child) { width: 13%; text-align: right; font-variant-numeric: tabular-nums; }
+.product-sales-table tr > :last-child { width: 14%; white-space: nowrap; }
 .product-sales-table thead th:not(:first-child) { padding: 0; }
 .product-sales-sort { width: 100%; min-height: 44px; padding: 6px .55em; border: 0; background: transparent; color: inherit; font: inherit; text-align: right; cursor: pointer; }
 .product-sales-sort:hover { text-decoration: underline; }

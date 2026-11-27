@@ -62,11 +62,18 @@ def read_product_sales(path, now):
                 sales[transaction].append((description, quantity, date))
 
     totals = defaultdict(
-        lambda: {"month": 0, "quarter": 0, "year": 0, "three_years": 0}
+        lambda: {
+            "month": 0,
+            "quarter": 0,
+            "year": 0,
+            "three_years": 0,
+            "last_sale": three_years,
+        }
     )
     for rows in sales.values():
         for description, quantity, date in rows:
             counts = totals[description]
+            counts["last_sale"] = max(counts["last_sale"], date)
             counts["three_years"] += quantity
             if date >= year:
                 counts["year"] += quantity
@@ -76,7 +83,14 @@ def read_product_sales(path, now):
                 counts["month"] += quantity
 
     return sorted(
-        ({"product": description, **counts} for description, counts in totals.items()),
+        (
+            {
+                "product": description,
+                **counts,
+                "last_sale": counts["last_sale"].date().isoformat(),
+            }
+            for description, counts in totals.items()
+        ),
         key=lambda row: (
             -row["month"],
             -row["quarter"],

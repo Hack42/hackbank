@@ -495,7 +495,7 @@ document.addEventListener("DOMContentLoaded", function() {
       summary.appendChild(createElement('time',{datetime:report.as_of,text:report.as_of.slice(0,16).replace('T',' ')}));
       screen.appendChild(summary);
       var table=createElement('table',{class:'product-sales-table','aria-labelledby':'ProductSalesTitle'});
-      var columns=[['month','Past month'],['quarter','Past quarter'],['year','Past year'],['three_years','Past 3 years']];
+      var columns=[['month','Past month'],['quarter','Past quarter'],['year','Past year'],['three_years','Past 3 years'],['last_sale','Last sale']];
       var header=createElement('tr');
       header.appendChild(createElement('th',{scope:'col',text:'Product'}));
       var body=createElement('tbody');
@@ -503,7 +503,14 @@ document.addEventListener("DOMContentLoaded", function() {
         var row=createElement('tr');
         row.appendChild(createElement('th',{scope:'row',text:sale.product}));
         columns.forEach(function(column) {
-          row.appendChild(createElement('td',{text:sale[column[0]] ?? '—'}));
+          var value=sale[column[0]];
+          var cell=createElement('td');
+          if(column[0] === 'last_sale' && value) {
+            cell.appendChild(createElement('time',{datetime:value,text:value}));
+          } else {
+            cell.textContent=value ?? '—';
+          }
+          row.appendChild(cell);
         });
         return {sale:sale,element:row};
       });
@@ -513,6 +520,7 @@ document.addEventListener("DOMContentLoaded", function() {
         sortedHeader=heading;
         sortedHeader.setAttribute('aria-sort','descending');
         rows.slice().sort(function(a,b) {
+          if(key === 'last_sale') return (b.sale[key] ?? '').localeCompare(a.sale[key] ?? '');
           return (b.sale[key] ?? 0) - (a.sale[key] ?? 0);
         }).forEach(function(row) { body.appendChild(row.element); });
         first('#MainButtons').scrollTop=0;

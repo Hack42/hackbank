@@ -28,10 +28,38 @@ def test_rolling_periods_sum_units_and_sort_by_latest_month(tmp_path):
         encoding="utf-8",
     )
     assert read_product_sales(log, datetime(2026, 5, 31, 12)) == [
-        {"product": "Club-Mate", "month": 6, "quarter": 6, "year": 6, "three_years": 6},
-        {"product": "Coffee", "month": 2, "quarter": 12, "year": 32, "three_years": 44},
-        {"product": "Cola", "month": 0, "quarter": 4, "year": 4, "three_years": 4},
-        {"product": "Lager", "month": 0, "quarter": 0, "year": 0, "three_years": 40},
+        {
+            "product": "Club-Mate",
+            "month": 6,
+            "quarter": 6,
+            "year": 6,
+            "three_years": 6,
+            "last_sale": "2026-04-30",
+        },
+        {
+            "product": "Coffee",
+            "month": 2,
+            "quarter": 12,
+            "year": 32,
+            "three_years": 44,
+            "last_sale": "2026-05-12",
+        },
+        {
+            "product": "Cola",
+            "month": 0,
+            "quarter": 4,
+            "year": 4,
+            "three_years": 4,
+            "last_sale": "2026-04-30",
+        },
+        {
+            "product": "Lager",
+            "month": 0,
+            "quarter": 0,
+            "year": 0,
+            "three_years": 40,
+            "last_sale": "2023-05-31",
+        },
     ]
 
 
@@ -52,11 +80,20 @@ def test_excludes_reversed_sales_and_non_product_lines(tmp_path):
         + checkout(stamp, 6, "Declaratie")
         + checkout(stamp, 7, "Deposit", direction="GAIN")
         + checkout(stamp, 8, "Cola", 0)
-        + checkout(stamp, 9, "Partial", 2).rstrip("\n"),
+        + checkout("2026-05-31_11:00:00", 9, "Cola", 2)
+        + checkout("2026-05-31_11:30:00", 10, "Undo 9", direction="GAIN")
+        + checkout("2026-05-31_11:45:00", 11, "Partial", 2).rstrip("\n"),
         encoding="utf-8",
     )
-    assert read_product_sales(log, datetime(2026, 5, 31)) == [
-        {"product": "Cola", "month": 2, "quarter": 2, "year": 2, "three_years": 2},
+    assert read_product_sales(log, datetime(2026, 5, 31, 12)) == [
+        {
+            "product": "Cola",
+            "month": 2,
+            "quarter": 2,
+            "year": 2,
+            "three_years": 2,
+            "last_sale": "2026-05-30",
+        },
     ]
 
 
@@ -84,5 +121,12 @@ def test_command_publishes_only_product_totals_and_handles_missing_history(
     result = json.loads(payload)
     assert result["special"] == "product_sales"
     assert result["rows"] == [
-        {"product": "Cola", "month": 2, "quarter": 2, "year": 2, "three_years": 2}
+        {
+            "product": "Cola",
+            "month": 2,
+            "quarter": 2,
+            "year": 2,
+            "three_years": 2,
+            "last_sale": stamp[:10],
+        }
     ]
